@@ -1,0 +1,135 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
+import 'hapticlabs_player_platform_interface.dart';
+
+/// An implementation of [HapticlabsPlayerPlatform] that uses method channels.
+class MethodChannelHapticlabsPlayer extends HapticlabsPlayerPlatform {
+  /// The method channel used to interact with the native platform.
+  @visibleForTesting
+  final methodChannel = const MethodChannel('hapticlabs_player');
+
+  @override
+  Future<void> playHaptics({String? androidPath, String? iosPath}) {
+    final path = defaultTargetPlatform == TargetPlatform.android
+        ? androidPath
+        : iosPath;
+    if (path == null) {
+      // Do nothing if no path is provided for the current platform
+      return Future.value();
+    }
+    return methodChannel.invokeMethod<void>('playHaptics', path);
+  }
+
+  @override
+  Future<void> playPredefinedHaptics({
+    AndroidBuiltInEffect? androidEffect,
+    IOSBuiltInEffect? iosEffect,
+  }) {
+    final effectName = defaultTargetPlatform == TargetPlatform.android
+        ? androidEffect?.effectName
+        : iosEffect?.effectName;
+    if (effectName == null) {
+      // Do nothing if no effect is provided for the current platform
+      return Future.value();
+    }
+    return methodChannel.invokeMethod<void>(
+      'playPredefinedHaptics',
+      effectName,
+    );
+  }
+
+  // Android only
+  @override
+  Future<void> playHLA(String path) async {
+    if (defaultTargetPlatform != TargetPlatform.android) {
+      throw UnimplementedError('playHLA() is only implemented on Android.');
+    }
+
+    await methodChannel.invokeMethod<void>('playHLA', path);
+  }
+
+  @override
+  Future<void> playHAC(String path) {
+    if (defaultTargetPlatform != TargetPlatform.android) {
+      throw UnimplementedError('playHAC() is only implemented on Android.');
+    }
+
+    return methodChannel.invokeMethod<void>('playHAC', path);
+  }
+
+  @override
+  Future<void> playOGG(String path) {
+    if (defaultTargetPlatform != TargetPlatform.android) {
+      throw UnimplementedError('playOGG() is only implemented on Android.');
+    }
+
+    return methodChannel.invokeMethod<void>('playOGG', path);
+  }
+
+  @override
+  Future<void> preload(String path) {
+    if (defaultTargetPlatform != TargetPlatform.android) {
+      throw UnimplementedError('preload() is only implemented on Android.');
+    }
+
+    return methodChannel.invokeMethod<void>('preload', path);
+  }
+
+  @override
+  Future<void> preloadOGG(String path) {
+    if (defaultTargetPlatform != TargetPlatform.android) {
+      throw UnimplementedError('preloadOGG() is only implemented on Android.');
+    }
+
+    return methodChannel.invokeMethod<void>('preloadOGG', path);
+  }
+
+  @override
+  Future<void> unload(String path) {
+    if (defaultTargetPlatform != TargetPlatform.android) {
+      throw UnimplementedError('unload() is only implemented on Android.');
+    }
+
+    return methodChannel.invokeMethod<void>('unload', path);
+  }
+
+  @override
+  Future<void> unloadOGG(String path) {
+    if (defaultTargetPlatform != TargetPlatform.android) {
+      throw UnimplementedError('unloadOGG() is only implemented on Android.');
+    }
+
+    return methodChannel.invokeMethod<void>('unloadOGG', path);
+  }
+
+  @override
+  Future<void> unloadAll() {
+    if (defaultTargetPlatform != TargetPlatform.android) {
+      throw UnimplementedError('unloadAll() is only implemented on Android.');
+    }
+
+    return methodChannel.invokeMethod<void>('unloadAll');
+  }
+
+  @override
+  Future<AndroidConstants> getAndroidConstants() {
+    if (defaultTargetPlatform != TargetPlatform.android) {
+      throw UnimplementedError(
+        'getAndroidConstants() is only implemented on Android.',
+      );
+    }
+
+    return methodChannel
+        .invokeMapMethod<String, dynamic>('getAndroidConstants')
+        .then((map) {
+          if (map == null) {
+            throw PlatformException(
+              code: 'NULL_CONSTANTS',
+              message: 'Received null Android constants from platform.',
+            );
+          }
+          return AndroidConstants.fromMap(map);
+        });
+  }
+}
