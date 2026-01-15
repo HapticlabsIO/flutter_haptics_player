@@ -34,7 +34,7 @@ extension AndroidHapticlabsPlayer on HapticlabsPlayer {
     return HapticlabsPlayerPlatform.instance.unloadAll();
   }
 
-  Future<AndroidConstants> getAndroidConstants() {
+  Future<AndroidHapticCapabilities> getAndroidConstants() {
     return HapticlabsPlayerPlatform.instance.getAndroidConstants();
   }
 }

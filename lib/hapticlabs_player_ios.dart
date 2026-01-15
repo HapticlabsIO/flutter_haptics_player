@@ -14,8 +14,8 @@ extension IOSHapticlabsPlayer on HapticlabsPlayer {
     return HapticlabsPlayerPlatform.instance.isHapticsMuted();
   }
 
-  Future<void> setAudioMute() {
-    return HapticlabsPlayerPlatform.instance.setAudioMute();
+  Future<void> setAudioMute(bool mute) {
+    return HapticlabsPlayerPlatform.instance.setAudioMute(mute);
   }
 
   Future<bool> isAudioMuted() {

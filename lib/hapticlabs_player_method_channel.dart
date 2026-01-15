@@ -23,8 +23,8 @@ class MethodChannelHapticlabsPlayer extends HapticlabsPlayerPlatform {
 
   @override
   Future<void> playPredefinedHaptics({
-    AndroidBuiltInEffect? androidEffect,
-    IOSBuiltInEffect? iosEffect,
+    AndroidPredefinedHapticEffect? androidEffect,
+    IOSPredefinedHapticEffect? iosEffect,
   }) {
     final effectName = defaultTargetPlatform == TargetPlatform.android
         ? androidEffect?.effectName
@@ -113,7 +113,7 @@ class MethodChannelHapticlabsPlayer extends HapticlabsPlayerPlatform {
   }
 
   @override
-  Future<AndroidConstants> getAndroidConstants() {
+  Future<AndroidHapticCapabilities> getAndroidConstants() {
     if (defaultTargetPlatform != TargetPlatform.android) {
       throw UnimplementedError(
         'getAndroidConstants() is only implemented on Android.',
@@ -129,7 +129,7 @@ class MethodChannelHapticlabsPlayer extends HapticlabsPlayerPlatform {
               message: 'Received null Android constants from platform.',
             );
           }
-          return AndroidConstants.fromMap(map);
+          return AndroidHapticCapabilities.fromMap(map);
         });
   }
 }

@@ -2,17 +2,17 @@ import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
 import 'hapticlabs_player_method_channel.dart';
 
-enum AndroidBuiltInEffect {
+enum AndroidPredefinedHapticEffect {
   click('Click'),
   doubleClick('Double Click'),
   heavyClick('Heavy Click'),
   tick('Tick');
 
   final String effectName;
-  const AndroidBuiltInEffect(this.effectName);
+  const AndroidPredefinedHapticEffect(this.effectName);
 }
 
-enum IOSBuiltInEffect {
+enum IOSPredefinedHapticEffect {
   light('light'),
   medium('medium'),
   heavy('heavy'),
@@ -24,10 +24,10 @@ enum IOSBuiltInEffect {
   selection('selection');
 
   final String effectName;
-  const IOSBuiltInEffect(this.effectName);
+  const IOSPredefinedHapticEffect(this.effectName);
 }
 
-class AndroidConstants {
+class AndroidHapticCapabilities {
   final int hapticSupportLevel;
   final bool areOnOffHapticsSupported;
   final bool areAmplitudeControlHapticsSupported;
@@ -44,7 +44,7 @@ class AndroidConstants {
   final int? envelopeMaxDurationMillis;
   final int? envelopeMaxControlPointCount;
 
-  AndroidConstants({
+  AndroidHapticCapabilities({
     required this.hapticSupportLevel,
     required this.areOnOffHapticsSupported,
     required this.areAmplitudeControlHapticsSupported,
@@ -62,8 +62,8 @@ class AndroidConstants {
     this.envelopeMaxControlPointCount,
   });
 
-  factory AndroidConstants.fromMap(Map<String, dynamic> map) {
-    return AndroidConstants(
+  factory AndroidHapticCapabilities.fromMap(Map<String, dynamic> map) {
+    return AndroidHapticCapabilities(
       hapticSupportLevel: map['hapticSupportLevel'] ?? 0,
       areOnOffHapticsSupported: map['areOnOffHapticsSupported'] ?? false,
       areAmplitudeControlHapticsSupported:
@@ -119,8 +119,8 @@ abstract class HapticlabsPlayerPlatform extends PlatformInterface {
   }
 
   Future<void> playPredefinedHaptics({
-    AndroidBuiltInEffect? androidEffect,
-    IOSBuiltInEffect? iosEffect,
+    AndroidPredefinedHapticEffect? androidEffect,
+    IOSPredefinedHapticEffect? iosEffect,
   }) {
     throw UnimplementedError(
       'playPredefinedHaptics() has not been implemented.',
@@ -160,7 +160,7 @@ abstract class HapticlabsPlayerPlatform extends PlatformInterface {
     throw UnimplementedError('unloadAll() has not been implemented.');
   }
 
-  Future<AndroidConstants> getAndroidConstants() {
+  Future<AndroidHapticCapabilities> getAndroidConstants() {
     throw UnimplementedError('getAndroidConstants() has not been implemented.');
   }
 
@@ -177,7 +177,7 @@ abstract class HapticlabsPlayerPlatform extends PlatformInterface {
     throw UnimplementedError('isHapticsMuted() has not been implemented.');
   }
 
-  Future<void> setAudioMute() {
+  Future<void> setAudioMute(bool mute) {
     throw UnimplementedError('setAudioMute() has not been implemented.');
   }
 

@@ -9,8 +9,8 @@ class HapticlabsPlayer {
   }
 
   Future<void> playPredefinedHaptics({
-    AndroidBuiltInEffect? androidEffect,
-    IOSBuiltInEffect? iosEffect,
+    AndroidPredefinedHapticEffect? androidEffect,
+    IOSPredefinedHapticEffect? iosEffect,
   }) {
     return HapticlabsPlayerPlatform.instance.playPredefinedHaptics(
       androidEffect: androidEffect,
