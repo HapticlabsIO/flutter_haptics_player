@@ -9,6 +9,8 @@ class MethodChannelHapticlabsPlayer extends HapticlabsPlayerPlatform {
   @visibleForTesting
   final methodChannel = const MethodChannel('hapticlabs_player');
 
+  AndroidHapticCapabilities? androidCapabilities;
+
   @override
   Future<void> playHaptics({String? androidPath, String? iosPath}) {
     final path = defaultTargetPlatform == TargetPlatform.android
@@ -113,14 +115,19 @@ class MethodChannelHapticlabsPlayer extends HapticlabsPlayerPlatform {
   }
 
   @override
-  Future<AndroidHapticCapabilities> getAndroidConstants() {
+  Future<AndroidHapticCapabilities> getAndroidConstants() async {
     if (defaultTargetPlatform != TargetPlatform.android) {
       throw UnimplementedError(
         'getAndroidConstants() is only implemented on Android.',
       );
     }
 
-    return methodChannel
+    // Check cache
+    if (androidCapabilities != null) {
+      return Future.value(androidCapabilities);
+    }
+
+    final resolvedCapabilities = await methodChannel
         .invokeMapMethod<String, dynamic>('getAndroidConstants')
         .then((map) {
           if (map == null) {
@@ -131,6 +138,10 @@ class MethodChannelHapticlabsPlayer extends HapticlabsPlayerPlatform {
           }
           return AndroidHapticCapabilities.fromMap(map);
         });
+
+    // Cache the capabilities, they are constant for the device
+    androidCapabilities = resolvedCapabilities;
+    return resolvedCapabilities;
   }
 
   // iOS only
