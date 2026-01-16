@@ -21,7 +21,7 @@ EXTERNAL SOURCES:
 
 SPEC CHECKSUMS:
   Flutter: cabc95a1d2626b1b06e7179b784ebcf0c0cde467
-  hapticlabs_player: c3f555380b9be8ed7357fb60a31b4a6b8319bc76
+  hapticlabs_player: dc102111e6cf92c0f267e8cd449edc35da99b086
   HapticlabsPlayer: 91d9933069c75fafcefcb05c3c3e94351b8a764b
 
 PODFILE CHECKSUM: 3c63482e143d1b91d2d2560aee9fb04ecc74ac7e
