@@ -1,7 +1,8 @@
 name: hapticlabs_player
-description: "A new Flutter plugin project."
+description: "Cross-platform custom haptics in Flutter."
 version: 0.1.0
 homepage: https://www.hapticlabs.io
+repository: https://github.com/HapticlabsIO/flutter_haptics_player
 
 environment:
   sdk: ^3.10.7
