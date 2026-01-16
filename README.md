@@ -4,6 +4,8 @@ A cross-platform Flutter plugin for advanced haptic feedback playback on **Andro
 
 See [Hapticlabs](https://www.hapticlabs.io/mobile) for our tool for designing haptic effects.
 
+This project is hosted [here](https://github.com/HapticlabsIO/flutter_haptics_player) on GitHub.
+
 ## Features
 
 - Play custom haptic signals on Android and iOS
