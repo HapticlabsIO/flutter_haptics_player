@@ -132,4 +132,61 @@ class MethodChannelHapticlabsPlayer extends HapticlabsPlayerPlatform {
           return AndroidHapticCapabilities.fromMap(map);
         });
   }
+
+  // iOS only
+  @override
+  Future<void> playAHAP(String path) {
+    if (defaultTargetPlatform != TargetPlatform.iOS) {
+      throw UnimplementedError('playAHAP() is only implemented on iOS.');
+    }
+    return methodChannel.invokeMethod<void>('playAHAP', path);
+  }
+
+  @override
+  Future<void> setHapticsMute(bool mute) {
+    if (defaultTargetPlatform != TargetPlatform.iOS) {
+      throw UnimplementedError('setHapticsMute() is only implemented on iOS.');
+    }
+    return methodChannel.invokeMethod<void>('setHapticsMute', mute);
+  }
+
+  @override
+  Future<bool> isHapticsMuted() {
+    if (defaultTargetPlatform != TargetPlatform.iOS) {
+      throw UnimplementedError('isHapticsMuted() is only implemented on iOS.');
+    }
+    return methodChannel.invokeMethod<bool>('isHapticsMuted').then((value) {
+      if (value == null) {
+        throw PlatformException(
+          code: 'NULL_HAPTICS_MUTED',
+          message: 'Received null value for isHapticsMuted from platform.',
+        );
+      }
+      return value;
+    });
+  }
+
+  @override
+  Future<void> setAudioMute(bool mute) {
+    if (defaultTargetPlatform != TargetPlatform.iOS) {
+      throw UnimplementedError('setAudioMute() is only implemented on iOS.');
+    }
+    return methodChannel.invokeMethod<void>('setAudioMute', mute);
+  }
+
+  @override
+  Future<bool> isAudioMuted() {
+    if (defaultTargetPlatform != TargetPlatform.iOS) {
+      throw UnimplementedError('isAudioMuted() is only implemented on iOS.');
+    }
+    return methodChannel.invokeMethod<bool>('isAudioMuted').then((value) {
+      if (value == null) {
+        throw PlatformException(
+          code: 'NULL_AUDIO_MUTED',
+          message: 'Received null value for isAudioMuted from platform.',
+        );
+      }
+      return value;
+    });
+  }
 }

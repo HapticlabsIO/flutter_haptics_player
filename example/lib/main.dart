@@ -119,7 +119,7 @@ class _MyAppState extends State<MyApp> {
         ),
         ElevatedButton(
           onPressed: () async {
-            await _hapticlabsPlayer.playAHAP('/haptics/CatPurring.ahap');
+            await _hapticlabsPlayer.playAHAP('AHAP/CatPurring.ahap');
           },
           child: const Text('Play AHAP'),
         ),
@@ -199,7 +199,7 @@ class _MyAppState extends State<MyApp> {
     return ElevatedButton(
       onPressed: () {
         _hapticlabsPlayer.playHaptics(
-          iosPath: 'MISSING_MAIN_BUNDLE_PATH/AHAP/Button.ahap',
+          iosPath: 'AHAP/Button.ahap',
           androidPath: 'Android samples/Button.hac',
         );
       },
