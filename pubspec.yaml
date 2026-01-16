@@ -1,6 +1,6 @@
 name: hapticlabs_player
 description: "A new Flutter plugin project."
-version: 0.0.1
+version: 0.1.0
 homepage: https://www.hapticlabs.io
 
 environment:
@@ -25,4 +25,3 @@ flutter:
         pluginClass: HapticlabsPlayer
       ios:
         pluginClass: HapticlabsFlutterPlayer
-   

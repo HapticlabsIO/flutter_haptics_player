@@ -4,7 +4,7 @@
 #
 Pod::Spec.new do |s|
   s.name             = 'hapticlabs_player'
-  s.version          = '0.0.1'
+  s.version          = '0.1.0'
   s.summary          = 'The Hapticlabs Player Flutter plugin allows to play custom haptics across Android, iOS and more.'
   s.description      = <<-DESC
 A plugin that allows playing haptics designed with Hapticlabs Studio, AHAP files, and predefined haptic effects.

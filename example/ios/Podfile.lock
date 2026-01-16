@@ -1,6 +1,6 @@
 PODS:
   - Flutter (1.0.0)
-  - hapticlabs_player (0.0.1):
+  - hapticlabs_player (0.1.0):
     - Flutter
     - HapticlabsPlayer (~> 0.1)
   - HapticlabsPlayer (0.1.1)
