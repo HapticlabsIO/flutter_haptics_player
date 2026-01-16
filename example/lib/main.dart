@@ -64,8 +64,8 @@ class _MyAppState extends State<MyApp> {
   // Example: Query iOS mute state (if supported by your plugin)
   Future<void> updateMuteStates() async {
     // These methods are placeholders; replace with actual plugin calls if available
-    bool hMuted = await _hapticlabsPlayer.isHapticsMuted() ?? false;
-    bool aMuted = await _hapticlabsPlayer.isAudioMuted() ?? false;
+    bool hMuted = await _hapticlabsPlayer.isHapticsMuted();
+    bool aMuted = await _hapticlabsPlayer.isAudioMuted();
     setState(() {
       hapticsMuted = hMuted;
       audioMuted = aMuted;
