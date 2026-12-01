@@ -10,3 +10,8 @@ Implements two cross-platform functions to facilitate custom haptics deployment 
 
 Update Android dependency to version 0.6.3.
 Prepare for release with updated dependencies and versioning.
+
+## 0.2.0
+
+Update the iOS dependency to HapticlabsPlayer 0.2.2: patterns play on the advanced player, so the parameter curves of Hapticlabs Studio's exports keep applying on newer iPhones.
+Update the Android dependency to version 1.0.0. Android apps must now compile with SDK 36 or later and use Kotlin 2.1 or later.
