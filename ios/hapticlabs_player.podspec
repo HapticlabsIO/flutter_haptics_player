@@ -13,7 +13,7 @@ A plugin that allows playing haptics designed with Hapticlabs Studio, AHAP files
   s.license          = { :file => '../LICENSE' }
   s.author           = { 'Hapticlabs' => 'michael@hapticlabs.io' }
   s.source           = { :path => '.' }
-  s.source_files = 'Classes/**/*'
+  s.source_files = 'hapticlabs_player/Sources/hapticlabs_player/**/*.swift'
   s.dependency 'Flutter'
   s.platform = :ios, '15.6'
 
@@ -21,11 +21,9 @@ A plugin that allows playing haptics designed with Hapticlabs Studio, AHAP files
   s.pod_target_xcconfig = { 'DEFINES_MODULE' => 'YES', 'EXCLUDED_ARCHS[sdk=iphonesimulator*]' => 'i386' }
   s.swift_version = '5.0'
 
+  # CocoaPods trunk is read-only and stays at 0.2.2; apps that use Swift Package Manager get
+  # HapticlabsPlayer through hapticlabs_player/Package.swift instead
   s.dependency 'HapticlabsPlayer', '~> 0.2.2'
 
-  # If your plugin requires a privacy manifest, for example if it uses any
-  # required reason APIs, update the PrivacyInfo.xcprivacy file to describe your
-  # plugin's privacy impact, and then uncomment this line. For more information,
-  # see https://developer.apple.com/documentation/bundleresources/privacy_manifest_files
-  # s.resource_bundles = {'hapticlabs_player_privacy' => ['Resources/PrivacyInfo.xcprivacy']}
+  s.resource_bundles = {'hapticlabs_player_privacy' => ['hapticlabs_player/Sources/hapticlabs_player/PrivacyInfo.xcprivacy']}
 end
