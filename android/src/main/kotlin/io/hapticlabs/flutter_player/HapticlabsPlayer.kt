@@ -1,15 +1,23 @@
 package io.hapticlabs.flutter_player
 
+import android.content.Context
 import android.os.Build
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.MethodChannel.MethodCallHandler
 import io.flutter.plugin.common.MethodChannel.Result
+import io.hapticlabs.ahapplayer.AhapPlayer
+import io.hapticlabs.engine.HapticPlayer
 import io.hapticlabs.hapticlabsplayer.HapticlabsPlayer as Player
+import io.hapticlabs.xmlplayer.XmlPlayer
 import androidx.core.util.size
 
-/** HapticlabsPlayer */
+/**
+ * Forwards the method channel `hapticlabs_player` to the players: `AhapPlayer` and `XmlPlayer` of
+ * the haptics engine, and `HapticlabsPlayer` for the deprecated formats and OGG files. Flutter
+ * calls it on the main thread, which the engine's players are called from.
+ */
 class HapticlabsPlayer :
     FlutterPlugin,
     MethodCallHandler {
@@ -18,113 +26,156 @@ class HapticlabsPlayer :
     // This local reference serves to register the plugin with the Flutter Engine and unregister it
     // when the Flutter Engine is detached from the Activity
     private lateinit var channel: MethodChannel
-    private lateinit var player: Player
+    private lateinit var context: Context
+    private val player: Player by lazy { Player(context) }
+    private val ahapPlayer: AhapPlayer by lazy { AhapPlayer.getInstance(context) }
+    private val xmlPlayer: XmlPlayer by lazy { XmlPlayer.getInstance(context) }
+
+    /** What aborts the playbacks in progress, by the ids the Dart side gave them */
+    private val playbacks = HashMap<Int, () -> Unit>()
 
     override fun onAttachedToEngine(hapticlabsPlayerBinding: FlutterPlugin.FlutterPluginBinding) {
         channel = MethodChannel(hapticlabsPlayerBinding.binaryMessenger, "hapticlabs_player")
         channel.setMethodCallHandler(this)
-        player = Player(hapticlabsPlayerBinding.applicationContext)
+        context = hapticlabsPlayerBinding.applicationContext
     }
 
     override fun onMethodCall(
         call: MethodCall,
         result: Result
     ) {
-        when (call.method) {
-            "playHaptics" -> {
-                val path = call.arguments<String>()
-                if (path == null) {
-                    result.error("path", "path is null", null)
-                } else {
-                    player.play(path) {
-                        result.success(null)
-                    }
-                }
-            }
+        try {
+            handle(call, result)
+        } catch (e: IllegalArgumentException) {
+            result.error("invalid_argument", e.message, null)
+        }
+    }
 
-            "playPredefinedHaptics" -> {
-                val effectName = call.arguments<String>()
-                if (effectName == null) {
-                    result.error("effectName", "effectName is null", null)
-                } else {
-                    player.playBuiltIn(effectName)
+    private fun playerOf(format: HapticFormat): HapticPlayer = when (format) {
+        HapticFormat.AHAP -> ahapPlayer
+        HapticFormat.XML -> xmlPlayer
+    }
+
+    /** @throws IllegalArgumentException if the call's argument isn't a string */
+    private fun stringArgument(call: MethodCall): String =
+        call.arguments as? String ?: throw IllegalArgumentException("Expected a string, got ${call.arguments}")
+
+    /** @throws IllegalArgumentException if the call's arguments aren't what its method takes */
+    private fun handle(
+        call: MethodCall,
+        result: Result
+    ) {
+        when (call.method) {
+            "play" -> {
+                val request = PlaybackRequest.of(call.arguments)
+                val id = request.playbackId
+                // Registered before playing, so that a playback that completes at once
+                // unregisters itself
+                playbacks[id] = {}
+                val abort = playerOf(request.load.format).play(
+                    request.load.path,
+                    request.load.hapticSupportLevel,
+                    request.seekMillis,
+                    request.amplitudeScale,
+                    request.frequencyOffset,
+                    request.durationScale,
+                    request.accuratePulses,
+                    request.audioVolume
+                ) {
+                    playbacks.remove(id)
                     result.success(null)
                 }
-            }
-
-            "playHLA" -> {
-                val path = call.arguments<String>()
-                if (path == null) {
-                    result.error("path", "path is null", null)
-                } else {
-                    player.playHLA(path) {
-                        result.success(null)
-                    }
+                if (playbacks.containsKey(id)) {
+                    playbacks[id] = abort
                 }
             }
 
-            "playHAC" -> {
-                val path = call.arguments<String>()
-                if (path == null) {
-                    result.error("path", "path is null", null)
-                } else {
-                    player.playHAC(path) {
-                        result.success(null)
-                    }
-                }
-            }
-
-            "playOGG" -> {
-                val path = call.arguments<String>()
-                if (path == null) {
-                    result.error("path", "path is null", null)
-                } else {
-                    player.playOGG(path) {
-                        result.success(null)
-                    }
-                }
+            "abortPlayback" -> {
+                playbacks[(call.arguments as? Number)?.toInt()]?.invoke()
+                result.success(null)
             }
 
             "preload" -> {
-                val path = call.arguments<String>()
-                if (path == null) {
-                    result.error("path", "path is null", null)
-                } else {
-                    player.preload(path)
-                    result.success(null)
-                }
-            }
-
-            "preloadOGG" -> {
-                val path = call.arguments<String>()
-                if (path == null) {
-                    result.error("path", "path is null", null)
-                } else {
-                    player.preloadOGG(path)
+                val request = LoadRequest.of(call.arguments)
+                playerOf(request.format).preload(request.path, request.hapticSupportLevel) {
                     result.success(null)
                 }
             }
 
             "unload" -> {
-                val path = call.arguments<String>()
-                if (path == null) {
-                    result.error("path", "path is null", null)
-                } else {
-                    player.unload(path)
+                val request = LoadRequest.of(call.arguments)
+                playerOf(request.format).unload(request.path, request.hapticSupportLevel)
+                result.success(null)
+            }
+
+            "unloadAll" -> {
+                playerOf(HapticFormat.named(call.arguments)).unloadAll()
+                result.success(null)
+            }
+
+            "clearCache" -> {
+                // The engine's players share the cache
+                ahapPlayer.clearCache()
+                result.success(null)
+            }
+
+            "getMetadata" -> {
+                val request = LoadRequest.of(call.arguments)
+                playerOf(request.format).getMetadata(request.path) { metadata ->
+                    result.success(metadata?.let(::channelMapOf))
+                }
+            }
+
+            "playAndroidHaptics" -> {
+                player.play(stringArgument(call)) {
                     result.success(null)
                 }
             }
 
-            "unloadOGG" -> {
-                val path = call.arguments<String>()
-                if (path == null) {
-                    result.error("path", "path is null", null)
-                } else {
-                    player.unloadOGG(path)
+            "playPredefinedHaptics" -> {
+                player.playBuiltIn(stringArgument(call))
+                result.success(null)
+            }
+
+            "playHLA" -> {
+                player.playHLA(stringArgument(call)) {
+                    result.success(null)
                 }
             }
 
-            "unloadAll" -> {
+            "playHAC" -> {
+                player.playHAC(stringArgument(call)) {
+                    result.success(null)
+                }
+            }
+
+            "playOGG" -> {
+                player.playOGG(stringArgument(call)) {
+                    result.success(null)
+                }
+            }
+
+            "preloadAndroidHaptics" -> {
+                player.preload(stringArgument(call))
+                result.success(null)
+            }
+
+            "preloadOGG" -> {
+                player.preloadOGG(stringArgument(call))
+                result.success(null)
+            }
+
+            "unloadAndroidHaptics" -> {
+                player.unload(stringArgument(call))
+                result.success(null)
+            }
+
+            "unloadOGG" -> {
+                player.unloadOGG(stringArgument(call))
+                result.success(null)
+            }
+
+            "unloadAllAndroidHaptics" -> {
                 player.unloadAll()
                 result.success(null)
             }

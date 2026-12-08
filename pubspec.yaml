@@ -1,6 +1,6 @@
 name: hapticlabs_player
 description: "Cross-platform custom haptics in Flutter."
-version: 0.2.0
+version: 0.3.0
 homepage: https://www.hapticlabs.io
 repository: https://github.com/HapticlabsIO/flutter_haptics_player
 
@@ -9,6 +9,7 @@ environment:
   flutter: '>=3.41.0'
 
 dependencies:
+  async: ^2.11.0
   flutter:
     sdk: flutter
   plugin_platform_interface: ^2.0.2

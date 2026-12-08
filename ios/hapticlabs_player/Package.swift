@@ -2,6 +2,9 @@
 
 import PackageDescription
 
+// HapticlabsPlayer and HapticsEngine are copied into Sources/hapticlabs_player/ by
+// tool/vendor-hapticlabs-player.sh rather than depended on, so that the plugin builds the same
+// with CocoaPods, whose trunk is read-only, and with Swift Package Manager
 let package = Package(
     name: "hapticlabs_player",
     platforms: [.iOS("15.6")],
@@ -10,14 +13,12 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "FlutterFramework", path: "../FlutterFramework"),
-        .package(url: "https://github.com/HapticlabsIO/swift-hapticlabs-player.git", from: "0.2.2"),
     ],
     targets: [
         .target(
             name: "hapticlabs_player",
             dependencies: [
                 .product(name: "FlutterFramework", package: "FlutterFramework"),
-                .product(name: "HapticlabsPlayer", package: "swift-hapticlabs-player"),
             ],
             resources: [.process("PrivacyInfo.xcprivacy")]
         )

@@ -16,3 +16,11 @@ Prepare for release with updated dependencies and versioning.
 Update the iOS dependency to HapticlabsPlayer 0.2.2: patterns play on the advanced player, so the parameter curves of Hapticlabs Studio's exports keep applying on newer iPhones.
 Update the Android dependency to version 1.0.0. Android apps must now compile with SDK 36 or later and use Kotlin 2.1 or later.
 Support Swift Package Manager on iOS, Flutter's default since 3.44: the plugin then gets HapticlabsPlayer as a Swift package. Apps that still use CocoaPods keep HapticlabsPlayer 0.2.2, the last version on CocoaPods trunk. The plugin now needs Flutter 3.41 or later.
+
+## 0.3.0
+
+AHAP files play on Android too, through `playAHAP`, with the AHAP files their description lists and the audio files they reference. Vibration XML files play on Android through `playAndroidXML`. Both platforms play through the haptics engine (HapticlabsIO/android-haptics-engine and swift-haptics-engine), which mixes the files playing together and caches what it renders.
+`PlaybackOptions` seek into a file and scale its haptics: `seek`, `amplitudeScale`, `frequencyOffset`, `durationScale`, `audioVolume`, and on Android `hapticSupportLevel` and `accuratePulses`. Playbacks are `HapticPlayback`s, `Future`s that `abort()` stops.
+`preloadAHAP`, `unloadAHAP`, `unloadAllAHAP`, `getAHAPMetadata` and their `AndroidXML` counterparts load files and tell what they play; `clearHapticsCache` deletes what the engine rendered. `playHaptics` takes the options and routes `androidPath` by its extension, and `preloadHaptics`, `unloadHaptics`, `unloadAllHaptics` and `getHapticsMetadata` go with it.
+HAC and HLA files are deprecated, along with `preload`, `unload` for them: export AHAP or vibration XML files from Hapticlabs Studio instead. They and OGG files keep playing as before.
+iOS compiles the sources of HapticlabsPlayer 0.3.0 and HapticsEngine 0.1.0 into the plugin, so apps that use CocoaPods play the same as apps that use Swift Package Manager.

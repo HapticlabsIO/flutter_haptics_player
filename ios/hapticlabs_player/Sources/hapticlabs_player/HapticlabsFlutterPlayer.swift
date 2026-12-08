@@ -1,9 +1,13 @@
 import Flutter
-import HapticlabsPlayer
 import UIKit
 
+/// Forwards the method channel `hapticlabs_player` to `HapticlabsPlayer`, whose sources and the
+/// haptics engine's compile into this module, turning its callbacks into results.
+///
+/// Flutter calls `handle` on the main thread, which the player is called from.
 public class HapticlabsFlutterPlayer: NSObject, FlutterPlugin {
-  private static var player = HapticlabsPlayer()
+  /// What aborts the playbacks in progress, by the ids the Dart side gave them
+  private var playbacks: [Int: @MainActor () -> Void] = [:]
 
   public static func register(with registrar: FlutterPluginRegistrar) {
     let channel = FlutterMethodChannel(
@@ -13,67 +17,176 @@ public class HapticlabsFlutterPlayer: NSObject, FlutterPlugin {
   }
 
   public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    MainActor.assumeIsolated {
+      do {
+        try handleOnMainActor(call, result: result)
+      } catch let error as ArgumentError {
+        result(FlutterError(code: "invalid_argument", message: error.message, details: nil))
+      } catch {
+        result(FlutterError(code: "invalid_argument", message: "\(error)", details: nil))
+      }
+    }
+  }
+
+  /// - Throws: `ArgumentError` if the arguments aren't what the method takes
+  @MainActor
+  private func handleOnMainActor(_ call: FlutterMethodCall, result: @escaping FlutterResult) throws {
+    let player = HapticlabsPlayer.shared
     switch call.method {
-    case "playAHAP", "playHaptics":
-      if let ahapPath = (call.arguments as? String) {
-        HapticlabsFlutterPlayer.player.playAHAP(
-          ahapPath: ahapPath,
-          onCompletion: {
-            result(nil)
-          },
-          onFailure: { errorMessage in
-            result(FlutterError(code: "PLAYBACK_ERROR", message: errorMessage, details: nil))
-          })
-      } else {
-        result(
-          FlutterError(
-            code: "INVALID_ARGUMENT", message: "Expected a string argument for ahapPath",
-            details: nil))
+    case "play":
+      let request = try PlaybackRequest(call.arguments)
+      let id = request.playbackId
+      // Registered before playing, so that a playback that completes at once unregisters itself
+      playbacks[id] = {}
+      let abort = player.play(
+        path: request.path, seek: request.seek, amplitudeScale: request.amplitudeScale,
+        frequencyOffset: request.frequencyOffset, durationScale: request.durationScale,
+        audioVolume: request.audioVolume
+      ) { [self] in
+        playbacks[id] = nil
+        result(nil)
       }
-      break
+      if playbacks[id] != nil {
+        playbacks[id] = abort
+      }
+    case "abortPlayback":
+      playbacks[try Arguments.int(call.arguments, "playbackId")]?()
+      result(nil)
+    case "preload":
+      let request = try LoadRequest(call.arguments)
+      player.preload(path: request.path) { result(nil) }
+    case "unload":
+      let request = try LoadRequest(call.arguments)
+      player.unload(path: request.path)
+      result(nil)
+    case "unloadAll":
+      try Arguments.requireAhap(call.arguments)
+      player.unloadAll()
+      result(nil)
+    case "clearCache":
+      player.clearCache()
+      result(nil)
+    case "getMetadata":
+      let request = try LoadRequest(call.arguments)
+      player.getMetadata(path: request.path) { metadata in
+        result(metadata.map(Self.channelMap))
+      }
     case "playPredefinedHaptics":
-      if let effectName = (call.arguments as? String) {
-        Task { @MainActor in
-          HapticlabsFlutterPlayer.player.playPredefinedIOSVibration(effectName)
-        }
-        result(nil)
-      } else {
-        result(
-          FlutterError(
-            code: "INVALID_ARGUMENT", message: "Expected a string argument for effectName",
-            details: nil))
-      }
-      break
+      player.playPredefinedIOSVibration(try Arguments.string(call.arguments, "effectName"))
+      result(nil)
     case "setHapticsMute":
-      if let shouldMute = (call.arguments as? Bool) {
-        HapticlabsFlutterPlayer.player.setHapticsMute(mute: shouldMute)
-        result(nil)
-      } else {
-        result(
-          FlutterError(
-            code: "INVALID_ARGUMENT", message: "Expected a boolean argument for shouldMute",
-            details: nil))
-      }
-      break
+      player.isHapticsMuted = try Arguments.bool(call.arguments, "mute")
+      result(nil)
     case "setAudioMute":
-      if let shouldMute = (call.arguments as? Bool) {
-        HapticlabsFlutterPlayer.player.setAudioMute(mute: shouldMute)
-        result(nil)
-      } else {
-        result(
-          FlutterError(
-            code: "INVALID_ARGUMENT", message: "Expected a boolean argument for shouldMute",
-            details: nil))
-      }
-      break
+      player.isAudioMuted = try Arguments.bool(call.arguments, "mute")
+      result(nil)
     case "isHapticsMuted":
-      result(HapticlabsFlutterPlayer.player.isHapticsMuted())
-      break
+      let muted: Bool = player.isHapticsMuted
+      result(muted)
     case "isAudioMuted":
-      result(HapticlabsFlutterPlayer.player.isAudioMuted())
-      break
+      let muted: Bool = player.isAudioMuted
+      result(muted)
     default:
       result(FlutterMethodNotImplemented)
+    }
+  }
+
+  /// - Returns: The metadata as the Dart side reads it: the duration in seconds, or -1 if it's
+  ///   infinite
+  private static func channelMap(_ metadata: HapticMetadata) -> [String: Any] {
+    [
+      "mediaPaths": metadata.mediaPaths,
+      "duration": metadata.duration.isFinite ? metadata.duration : -1,
+      "referencesAudio": metadata.referencesAudio,
+      "referencesVideo": metadata.referencesVideo,
+    ]
+  }
+
+  /// An argument the Dart side sent that the method doesn't take
+  private struct ArgumentError: Error {
+    let message: String
+  }
+
+  /// The arguments of `preload`, `unload` and `getMetadata`: an AHAP file. `hapticSupportLevel`
+  /// is Android's and ignored.
+  private struct LoadRequest {
+    let path: String
+
+    init(_ arguments: Any?) throws {
+      let map = try Arguments.dictionary(arguments)
+      try Arguments.requireAhap(map["format"])
+      path = try Arguments.string(map["path"], "path")
+    }
+  }
+
+  /// The arguments of `play`: a `LoadRequest` with the id the Dart side gave the playback for
+  /// `abortPlayback`, and the options as the player takes them. `accuratePulses` is Android's
+  /// and ignored.
+  private struct PlaybackRequest {
+    let playbackId: Int
+    let path: String
+    let seek: TimeInterval
+    let amplitudeScale: Double
+    let frequencyOffset: Double
+    let durationScale: Double
+    let audioVolume: Double
+
+    init(_ arguments: Any?) throws {
+      let map = try Arguments.dictionary(arguments)
+      playbackId = try Arguments.int(map["playbackId"], "playbackId")
+      path = try LoadRequest(arguments).path
+      seek = try Arguments.double(map["seek"], "seek")
+      amplitudeScale = try Arguments.double(map["amplitudeScale"], "amplitudeScale")
+      frequencyOffset = try Arguments.double(map["frequencyOffset"], "frequencyOffset")
+      durationScale = try Arguments.double(map["durationScale"], "durationScale")
+      audioVolume = try Arguments.double(map["audioVolume"], "audioVolume")
+    }
+  }
+
+  /// Reads the arguments as the method channel delivers them: Dart maps as dictionaries, Dart
+  /// numbers and booleans as `NSNumber`s
+  private enum Arguments {
+    static func dictionary(_ arguments: Any?) throws -> [String: Any] {
+      guard let map = arguments as? [String: Any] else {
+        throw ArgumentError(message: "Expected a map of arguments, got \(String(describing: arguments))")
+      }
+      return map
+    }
+
+    static func string(_ value: Any?, _ name: String) throws -> String {
+      guard let string = value as? String else {
+        throw ArgumentError(message: "Expected a string for \(name), got \(String(describing: value))")
+      }
+      return string
+    }
+
+    static func number(_ value: Any?, _ name: String) throws -> NSNumber {
+      guard let number = value as? NSNumber else {
+        throw ArgumentError(message: "Expected a number for \(name), got \(String(describing: value))")
+      }
+      return number
+    }
+
+    static func double(_ value: Any?, _ name: String) throws -> Double {
+      try number(value, name).doubleValue
+    }
+
+    static func int(_ value: Any?, _ name: String) throws -> Int {
+      try number(value, name).intValue
+    }
+
+    static func bool(_ value: Any?, _ name: String) throws -> Bool {
+      guard let bool = value as? Bool else {
+        throw ArgumentError(message: "Expected a boolean for \(name), got \(String(describing: value))")
+      }
+      return bool
+    }
+
+    /// - Throws: `ArgumentError` unless `format` is `ahap`, the one format that plays on iOS
+    static func requireAhap(_ format: Any?) throws {
+      guard try string(format, "format") == "ahap" else {
+        throw ArgumentError(message: "\(format ?? "nil") files don't play on iOS")
+      }
     }
   }
 }

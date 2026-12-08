@@ -1,20 +1,29 @@
 # hapticlabs_player (Flutter plugin)
 
-Flutter plugin that plays Hapticlabs Studio's exports: on Android through the `io.hapticlabs:hapticlabsplayer` library (Maven Central, HapticlabsIO/androidplayer), on iOS through `HapticlabsPlayer` (HapticlabsIO/swift-hapticlabs-player): as a Swift package by default, as the CocoaPods trunk pod when an app turns Swift Package Manager off. Its API is in [README.md](README.md).
+Flutter plugin that plays Hapticlabs Studio's exports: AHAP files on both platforms, vibration XML files on Android, and the deprecated HLA, HAC and OGG formats on Android. Its API is in [README.md](README.md).
+
+## Commands
+
+- `flutter analyze` and `flutter test` (Dart tests in `test/`, with the method channel or the platform interface mocked), in the package and in `example/`. Without a Flutter SDK: `docker run --rm -v "$PWD:/src" -w /src ghcr.io/cirruslabs/flutter:stable sh -c 'flutter pub get && flutter analyze && flutter test'`, which leaves root-owned `.dart_tool/` directories to `chown`.
+- `./gradlew testDebugUnitTest` in `example/android/` runs the JVM test of the Kotlin side (`android/src/test/`).
+- `tool/vendor-hapticlabs-player.sh <version>` copies the iOS sources of HapticlabsIO/swift-hapticlabs-player and the swift-haptics-engine version its podspec depends on into `ios/hapticlabs_player/Sources/hapticlabs_player/{HapticlabsPlayer,HapticsEngine}/`, from their tags, or from checkouts in `HAPTICLABS_PLAYER_DIR` and `HAPTICS_ENGINE_DIR`. Never edit those files by hand: each starts with the version it came from.
 
 ## Layout
 
-- `lib/`: the Dart API; `hapticlabs_player.dart` is cross-platform, `hapticlabs_player_android.dart` and `hapticlabs_player_ios.dart` are the platform-specific extensions.
-- `android/src/main/kotlin/.../HapticlabsPlayer.kt` and `ios/hapticlabs_player/Sources/hapticlabs_player/HapticlabsFlutterPlayer.swift` forward the method channel `hapticlabs_player` to the native libraries.
-
-## Releasing
-
-Bump `version` in `pubspec.yaml`, the version in the README's dependency line, and add a `CHANGELOG.md` entry. The native libraries' versions are in `android/build.gradle` and `ios/hapticlabs_player/Package.swift` (and `ios/hapticlabs_player.podspec`, which can't go past 0.2.2).
+- `lib/hapticlabs_player.dart` is the cross-platform API, `hapticlabs_player_android.dart` and `hapticlabs_player_ios.dart` the platform-specific extensions. `hapticlabs_player_platform_interface.dart` holds the types (`PlaybackOptions` with their validation, `HapticMetadata`, `HapticPlayback`, `HapticFormat`), which the main library re-exports, and `hapticlabs_player_method_channel.dart` the channel `hapticlabs_player`: it sends `play` the options as a map with a playback id for `abortPlayback`, `hapticSupportLevel` as -1 for the device's, and reads the native -1 duration as null.
+- `android/src/main/kotlin/.../HapticlabsPlayer.kt` forwards to `io.hapticlabs:ahapplayer` and `io.hapticlabs:xmlplayer` (the haptics engine's players, Maven Central, HapticlabsIO/android-ahapplayer and android-xmlplayer) and to `io.hapticlabs:hapticlabsplayer` for the deprecated formats; their versions are in `android/build.gradle`. `EngineRequests.kt` parses the channel's arguments and is the part tested on the JVM.
+- `ios/hapticlabs_player/Sources/hapticlabs_player/HapticlabsFlutterPlayer.swift` forwards to `HapticlabsPlayer.shared`, with the copied player and engine sources beside it.
 
 ## Gotchas
 
-- Android library 1.0.0 and later needs apps to compile with SDK 36 or later and Kotlin 2.1 or later.
-- iOS is both a Swift package (`ios/hapticlabs_player/Package.swift`, which Flutter 3.41+ needs for its `FlutterFramework` dependency) and a pod (`ios/hapticlabs_player.podspec`); both list the same sources and privacy manifest. CocoaPods trunk is read-only and stays at HapticlabsPlayer 0.2.2, so newer versions only reach apps using Swift Package Manager. `example/ios/Podfile.lock` pins the pod's resolved version.
+- The engine's players must be called from the main thread: Flutter delivers method calls there on both platforms, and the Swift side enters the main actor with `MainActor.assumeIsolated`.
+- HapticlabsPlayer and HapticsEngine are copied rather than depended on: CocoaPods trunk is read-only (frozen at HapticlabsPlayer 0.2.2), and the Swift package and the pod have to list the same sources. The copies compile into the plugin's own module, which the player's sources allow by importing the engine under `#if canImport(HapticsEngine)`; an app that also has a `HapticsEngine` module on its search paths would make the copies clash with it.
+- The Android libraries need apps to compile with SDK 36 or later and Kotlin 2.1 or later.
+- The Dart tests set `debugDefaultTargetPlatformOverride`, as the API routes by `defaultTargetPlatform`; the example's widget test mocks the channel, as the app reads the device's capabilities when it starts.
+
+## Releasing
+
+Bump `version` in `pubspec.yaml`, `s.version` in `ios/hapticlabs_player.podspec`, the version in the README's dependency line, and add a `CHANGELOG.md` entry. New player versions come in through `tool/vendor-hapticlabs-player.sh` and `android/build.gradle`.
 
 ## About Hapticlabs
 
