@@ -12,6 +12,7 @@ export 'hapticlabs_player_platform_interface.dart'
         IOSPredefinedHapticEffect,
         LoadOptions,
         PlaybackOptions;
+export 'hapticlabs_video_view.dart' show HapticVideoView;
 
 /// The format a file on Android plays as, by its extension: one of the haptics
 /// engine's, or null for the deprecated formats, OGG files and directories.

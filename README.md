@@ -11,6 +11,7 @@ This project is hosted [here](https://github.com/HapticlabsIO/flutter_haptics_pl
 - Play AHAP files on Android and iOS, with the audio they reference
 - Play vibration XML files on Android
 - Seek into files, scale their haptics, abort playbacks, preload files and read what they play
+- Show the video a file links, in sync with its haptics and audio
 - Play predefined haptic effects
 
 ## Installation
@@ -94,6 +95,29 @@ print('Lasts ${metadata?.duration}, with audio: ${metadata?.referencesAudio}');
 
 await player.unloadAllAHAP();
 ```
+
+### Video
+
+```dart
+// Shows the video, still at its start until a playback with playsVideo plays it along
+AspectRatio(
+  aspectRatio: 16 / 9,
+  child: HapticVideoView(source: 'haptics/sample.mp4'),
+);
+
+player.playAHAP(
+  'haptics/sample.ahap',
+  options: const PlaybackOptions(playsVideo: true),
+);
+```
+
+On Android, include the video view with this line in your app's `android/gradle.properties`:
+
+```properties
+hapticlabs_player.video=true
+```
+
+It plays videos with [Media3 ExoPlayer](https://developer.android.com/media/media3/exoplayer), which adds about 1 MB to apps that shrink their code with R8, Flutter's default for release builds, and about 5 MB to those that don't, so apps without video leave it out. On iOS it's always included.
 
 ### Android Extensions
 
@@ -243,6 +267,7 @@ How a file plays. The scales and the offset change the haptics, and `durationSca
 - **durationScale** (`double`, 1): What to multiply the durations of the haptics with, such as 2 to play them half as fast. More than 0. Transients stay transients. Stretches the media's audio too, by 0.5 to 2.
 - **accuratePulses** (`bool`, `false`, Android): Whether pulses play as the device's primitives on haptic support levels 1, 2 and 4, which is crisper, but silences the other haptics around each pulse for about a tenth of a second.
 - **audioVolume** (`double`, 1): The volume of the media's audio, from 0 for silence to 1 for the volume the file sets.
+- **playsVideo** (`bool`, `false`): Whether the [`HapticVideoView`](#hapticvideoview)s on screen play along with the playback, in sync with its haptics and audio, until it ends.
 
 #### `LoadOptions`
 
@@ -260,6 +285,20 @@ What a haptic file plays:
 - **duration** (`Duration?`): How long the file plays: until both its haptics and its media end. `null` if its haptics repeat forever.
 - **referencesAudio** (`bool`): Whether any of the media has audio.
 - **referencesVideo** (`bool`): Whether any of the media has video.
+
+#### `HapticVideoView`
+
+```dart
+HapticVideoView(source: path, onLoad: () { … }, onError: (message) { … })
+```
+
+A widget that shows a video, muted and letterboxed to fit, still at its start. Once a playback started with `playsVideo` starts, it plays the video along with it natively: from where the playback is, at the rate `durationScale` plays the media's audio, until the playback ends. Then it goes back to the start. A view shown while such a playback plays joins it from where it is, which seeks the video and stalls it briefly. All views on screen follow the latest playback with `playsVideo`.
+
+- **source** (`String`): The video: an http(s) URL, a file URL, an absolute path in the filesystem or a path in the app's assets (Android) or main bundle (iOS), like the `mediaPaths` of a file's [metadata](#hapticmetadata).
+- **onLoad** (`VoidCallback?`): Called once the video is loaded and shows its first frame. To start a playback along with its video from the first frame, wait for it.
+- **onError** (`ValueChanged<String>?`): Called with why, if the video fails to load.
+
+On Android, apps include it with `hapticlabs_player.video=true` in `android/gradle.properties`; without it, its platform view fails to be created, with an error that says so. The video's audio doesn't play: link the video in the haptic file to play its audio along with the haptics. The video starts when the playback does, and then runs on its own clock. Videos at URLs stream, and may fall behind while they buffer. It's the haptics engine's `HapticVideoView` of [Android](https://github.com/HapticlabsIO/android-haptics-engine) and [iOS](https://github.com/HapticlabsIO/swift-haptics-engine) in a platform view.
 
 ### `AndroidHapticlabsPlayer` extension
 
@@ -415,7 +454,7 @@ Checks whether audio playback defined by AHAP files is currently muted.
 
 ## Example
 
-See [`example/`](example/) for a complete Flutter app demonstrating usage.
+See [`example/`](example/) for a complete Flutter app demonstrating usage. Its `sintel.mp4` is 0:25 to 0:31 of the [Sintel trailer](https://durian.blender.org/), © copyright Blender Foundation | durian.blender.org, licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). It's scaled down to 640×360 and faded in and out.
 
 ## License
 

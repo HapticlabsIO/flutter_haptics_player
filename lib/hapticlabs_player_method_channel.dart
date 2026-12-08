@@ -59,6 +59,7 @@ class MethodChannelHapticlabsPlayer extends HapticlabsPlayerPlatform {
       'durationScale': options.durationScale,
       'accuratePulses': options.accuratePulses,
       'audioVolume': options.audioVolume,
+      'playsVideo': options.playsVideo,
     });
     return HapticPlayback(done, () {
       unawaited(methodChannel.invokeMethod<void>('abortPlayback', playbackId));

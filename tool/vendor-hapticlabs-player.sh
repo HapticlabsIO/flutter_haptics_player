@@ -2,7 +2,7 @@
 # Copies the Swift sources of the given HapticlabsIO/swift-hapticlabs-player version into
 # ios/hapticlabs_player/Sources/hapticlabs_player/HapticlabsPlayer/, and those of the
 # HapticlabsIO/swift-haptics-engine version its podspec depends on into
-# ios/hapticlabs_player/Sources/hapticlabs_player/HapticsEngine/. CocoaPods trunk is read-only, so
+# ios/hapticlabs_player/Sources/hapticlabs_player/HapticsEngine/ and HapticsEngineVideo/. CocoaPods trunk is read-only, so
 # the plugin's pod can't depend on their pods, and its Swift package and pod have to list the same
 # sources.
 #
@@ -48,4 +48,5 @@ fi
 fetch swift-haptics-engine "$engine_version" "${HAPTICS_ENGINE_DIR:-}"
 vendor swift-hapticlabs-player "$version" HapticlabsPlayer
 vendor swift-haptics-engine "$engine_version" HapticsEngine
+vendor swift-haptics-engine "$engine_version" HapticsEngineVideo
 echo "Copied HapticlabsPlayer $version and HapticsEngine $engine_version into $sources_dir"

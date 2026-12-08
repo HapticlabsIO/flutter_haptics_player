@@ -23,7 +23,8 @@ internal class EngineRequestsTest {
         "frequencyOffset" to -0.25,
         "durationScale" to 2.0,
         "accuratePulses" to true,
-        "audioVolume" to 0.75
+        "audioVolume" to 0.75,
+        "playsVideo" to true
     )
 
     @Test
@@ -39,7 +40,8 @@ internal class EngineRequestsTest {
                 frequencyOffset = -0.25,
                 durationScale = 2.0,
                 accuratePulses = true,
-                audioVolume = 0.75
+                audioVolume = 0.75,
+                playsVideo = true
             ),
             request
         )
@@ -51,6 +53,11 @@ internal class EngineRequestsTest {
 
         assertEquals(8, request.playbackId)
         assertEquals(2000, request.seekMillis)
+    }
+
+    @Test
+    fun playbackRequest_playsNoVideoUnlessAsked() {
+        assertEquals(false, PlaybackRequest.of(playArguments - "playsVideo").playsVideo)
     }
 
     @Test
@@ -81,5 +88,14 @@ internal class EngineRequestsTest {
             channelMapOf(finite)
         )
         assertEquals(-1.0, channelMapOf(infinite)["duration"])
+    }
+
+    @Test
+    fun videoSource_readsAssetsAsAssetUris() {
+        assertEquals("asset:///AHAP/sintel.mp4", videoSourceOf("AHAP/sintel.mp4"))
+        assertEquals("asset:///Android%20samples/a%23b.mp4", videoSourceOf("Android samples/a#b.mp4"))
+        assertEquals("/sdcard/video.mp4", videoSourceOf("/sdcard/video.mp4"))
+        assertEquals("https://example.com/video.mp4", videoSourceOf("https://example.com/video.mp4"))
+        assertEquals("file:///sdcard/video.mp4", videoSourceOf("file:///sdcard/video.mp4"))
     }
 }

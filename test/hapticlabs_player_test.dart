@@ -18,7 +18,11 @@ class RecordingPlatform extends HapticlabsPlayerPlatform
   HapticMetadata? metadata;
 
   @override
-  HapticPlayback play(HapticFormat format, String path, PlaybackOptions options) {
+  HapticPlayback play(
+    HapticFormat format,
+    String path,
+    PlaybackOptions options,
+  ) {
     calls.add('play(${format.name}, $path)');
     playbackOptions = options;
     return HapticPlayback(Future.value(), () => calls.add('abort'));
@@ -152,14 +156,32 @@ void main() {
     for (final (name, options) in [
       ('a negative seek', const PlaybackOptions(seek: -1)),
       ('an infinite seek', const PlaybackOptions(seek: double.infinity)),
-      ('a negative amplitude scale', const PlaybackOptions(amplitudeScale: -0.1)),
-      ('a frequency offset over 1', const PlaybackOptions(frequencyOffset: 1.5)),
-      ('a frequency offset under -1', const PlaybackOptions(frequencyOffset: -1.5)),
-      ('a NaN frequency offset', const PlaybackOptions(frequencyOffset: double.nan)),
+      (
+        'a negative amplitude scale',
+        const PlaybackOptions(amplitudeScale: -0.1),
+      ),
+      (
+        'a frequency offset over 1',
+        const PlaybackOptions(frequencyOffset: 1.5),
+      ),
+      (
+        'a frequency offset under -1',
+        const PlaybackOptions(frequencyOffset: -1.5),
+      ),
+      (
+        'a NaN frequency offset',
+        const PlaybackOptions(frequencyOffset: double.nan),
+      ),
       ('a duration scale of 0', const PlaybackOptions(durationScale: 0)),
       ('an audio volume over 1', const PlaybackOptions(audioVolume: 2)),
-      ('a haptic support level over 4', const PlaybackOptions(hapticSupportLevel: 5)),
-      ('a negative haptic support level', const PlaybackOptions(hapticSupportLevel: -1)),
+      (
+        'a haptic support level over 4',
+        const PlaybackOptions(hapticSupportLevel: 5),
+      ),
+      (
+        'a negative haptic support level',
+        const PlaybackOptions(hapticSupportLevel: -1),
+      ),
     ]) {
       test('rejects $name without playing', () {
         expect(
@@ -304,15 +326,30 @@ void main() {
     for (final (path, call) in [
       ('AHAP/Button.ahap', 'play(ahap, AHAP/Button.ahap)'),
       ('AHAP/Button.AHAP', 'play(ahap, AHAP/Button.AHAP)'),
-      ('Android samples/envelope.xml', 'play(xml, Android samples/envelope.xml)'),
-      ('Android samples/8bit/main.hla', 'playHLA(Android samples/8bit/main.hla)'),
-      ('Android samples/8bit/main.ogg', 'playOGG(Android samples/8bit/main.ogg)'),
-      ('Android samples/Button.hac', 'playAndroidHaptics(Android samples/Button.hac)'),
+      (
+        'Android samples/envelope.xml',
+        'play(xml, Android samples/envelope.xml)',
+      ),
+      (
+        'Android samples/8bit/main.hla',
+        'playHLA(Android samples/8bit/main.hla)',
+      ),
+      (
+        'Android samples/8bit/main.ogg',
+        'playOGG(Android samples/8bit/main.ogg)',
+      ),
+      (
+        'Android samples/Button.hac',
+        'playAndroidHaptics(Android samples/Button.hac)',
+      ),
       ('Android samples/8bit', 'playAndroidHaptics(Android samples/8bit)'),
       ('samples.v2/8bit', 'playAndroidHaptics(samples.v2/8bit)'),
     ]) {
       test('plays $path on Android by its extension', () async {
-        await player.playHaptics(androidPath: path, iosPath: 'AHAP/Button.ahap');
+        await player.playHaptics(
+          androidPath: path,
+          iosPath: 'AHAP/Button.ahap',
+        );
 
         expect(platform.calls, [call]);
       });
@@ -390,20 +427,26 @@ void main() {
       await player.unloadHaptics(iosPath: 'a');
       await player.unloadHaptics(androidPath: 'a.hac');
 
-      expect(platform.calls, ['preload(ahap, a, null)', 'unload(ahap, a, null)']);
-    });
-
-    test('unloadAllHaptics unloads both formats on Android, AHAP on iOS', () async {
-      await player.unloadAllHaptics();
-      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-      await player.unloadAllHaptics();
-
       expect(platform.calls, [
-        'unloadAll(ahap)',
-        'unloadAll(xml)',
-        'unloadAll(ahap)',
+        'preload(ahap, a, null)',
+        'unload(ahap, a, null)',
       ]);
     });
+
+    test(
+      'unloadAllHaptics unloads both formats on Android, AHAP on iOS',
+      () async {
+        await player.unloadAllHaptics();
+        debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+        await player.unloadAllHaptics();
+
+        expect(platform.calls, [
+          'unloadAll(ahap)',
+          'unloadAll(xml)',
+          'unloadAll(ahap)',
+        ]);
+      },
+    );
 
     test('getHapticsMetadata reads the engine\'s formats only', () async {
       platform.metadata = const HapticMetadata(

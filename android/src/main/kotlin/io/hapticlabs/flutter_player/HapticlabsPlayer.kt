@@ -38,6 +38,7 @@ class HapticlabsPlayer :
         channel = MethodChannel(hapticlabsPlayerBinding.binaryMessenger, "hapticlabs_player")
         channel.setMethodCallHandler(this)
         context = hapticlabsPlayerBinding.applicationContext
+        Video.register(hapticlabsPlayerBinding)
     }
 
     override fun onMethodCall(
@@ -72,6 +73,7 @@ class HapticlabsPlayer :
                 // Registered before playing, so that a playback that completes at once
                 // unregisters itself
                 playbacks[id] = {}
+                var stopVideo = {}
                 val abort = playerOf(request.load.format).play(
                     request.load.path,
                     request.load.hapticSupportLevel,
@@ -80,8 +82,14 @@ class HapticlabsPlayer :
                     request.frequencyOffset,
                     request.durationScale,
                     request.accuratePulses,
-                    request.audioVolume
+                    request.audioVolume,
+                    startCallback = { start ->
+                        if (request.playsVideo) {
+                            stopVideo = Video.playAlong(start)
+                        }
+                    }
                 ) {
+                    stopVideo()
                     playbacks.remove(id)
                     result.success(null)
                 }

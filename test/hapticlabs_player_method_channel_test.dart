@@ -42,6 +42,7 @@ void main() {
         durationScale: 2,
         accuratePulses: true,
         audioVolume: 0.75,
+        playsVideo: true,
       ),
     );
 
@@ -57,6 +58,7 @@ void main() {
       'durationScale': 2.0,
       'accuratePulses': true,
       'audioVolume': 0.75,
+      'playsVideo': true,
     });
   });
 
@@ -78,6 +80,7 @@ void main() {
       'durationScale': 1.0,
       'accuratePulses': false,
       'audioVolume': 1.0,
+      'playsVideo': false,
     });
   });
 
@@ -160,28 +163,31 @@ void main() {
     expect(metadata?.referencesVideo, isFalse);
   });
 
-  test('getMetadata reads a file that repeats forever, and one that can\'t be read', () async {
-    reply = {
-      'mediaPaths': <String>[],
-      'duration': -1.0,
-      'referencesAudio': false,
-      'referencesVideo': false,
-    };
-    final repeating = await platform.getMetadata(
-      HapticFormat.xml,
-      'Android samples/heartbeat.xml',
-    );
+  test(
+    'getMetadata reads a file that repeats forever, and one that can\'t be read',
+    () async {
+      reply = {
+        'mediaPaths': <String>[],
+        'duration': -1.0,
+        'referencesAudio': false,
+        'referencesVideo': false,
+      };
+      final repeating = await platform.getMetadata(
+        HapticFormat.xml,
+        'Android samples/heartbeat.xml',
+      );
 
-    reply = null;
-    final unreadable = await platform.getMetadata(
-      HapticFormat.ahap,
-      'missing.ahap',
-    );
+      reply = null;
+      final unreadable = await platform.getMetadata(
+        HapticFormat.ahap,
+        'missing.ahap',
+      );
 
-    expect(repeating?.duration, isNull);
-    expect(repeating?.mediaPaths, isEmpty);
-    expect(unreadable, isNull);
-  });
+      expect(repeating?.duration, isNull);
+      expect(repeating?.mediaPaths, isEmpty);
+      expect(unreadable, isNull);
+    },
+  );
 
   test('vibration XML files only play on Android', () async {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
@@ -194,7 +200,10 @@ void main() {
       () => platform.preload(HapticFormat.xml, 'a.xml', const LoadOptions()),
       throwsUnimplementedError,
     );
-    expect(() => platform.unloadAll(HapticFormat.xml), throwsUnimplementedError);
+    expect(
+      () => platform.unloadAll(HapticFormat.xml),
+      throwsUnimplementedError,
+    );
     expect(
       () => platform.getMetadata(HapticFormat.xml, 'a.xml'),
       throwsUnimplementedError,
@@ -241,7 +250,10 @@ void main() {
     await platform.setHapticsMute(true);
     final muted = await platform.isHapticsMuted();
 
-    expect(calls.map((call) => call.method), ['setHapticsMute', 'isHapticsMuted']);
+    expect(calls.map((call) => call.method), [
+      'setHapticsMute',
+      'isHapticsMuted',
+    ]);
     expect(calls.first.arguments, isTrue);
     expect(muted, isTrue);
   });

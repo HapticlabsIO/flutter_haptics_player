@@ -1,6 +1,7 @@
 package io.hapticlabs.flutter_player
 
 import io.hapticlabs.engine.HapticMetadata
+import java.net.URI
 import kotlin.math.roundToLong
 import kotlin.time.DurationUnit
 
@@ -39,8 +40,8 @@ data class LoadRequest(val format: HapticFormat, val path: String, val hapticSup
 
 /**
  * The arguments of `play`: a [LoadRequest] with the id the Dart side gave the playback for
- * `abortPlayback`, and the options as the engine's players take them: the seek in milliseconds,
- * which the Dart side sends in seconds.
+ * `abortPlayback`, the options as the engine's players take them: the seek in milliseconds, which
+ * the Dart side sends in seconds, and whether the video views play along.
  */
 data class PlaybackRequest(
     val playbackId: Int,
@@ -50,7 +51,8 @@ data class PlaybackRequest(
     val frequencyOffset: Double,
     val durationScale: Double,
     val accuratePulses: Boolean,
-    val audioVolume: Double
+    val audioVolume: Double,
+    val playsVideo: Boolean
 ) {
     companion object {
         /** @throws IllegalArgumentException if [arguments] isn't a map of the arguments */
@@ -64,7 +66,8 @@ data class PlaybackRequest(
                 frequencyOffset = numberOf(map, "frequencyOffset").toDouble(),
                 durationScale = numberOf(map, "durationScale").toDouble(),
                 accuratePulses = map["accuratePulses"] == true,
-                audioVolume = numberOf(map, "audioVolume").toDouble()
+                audioVolume = numberOf(map, "audioVolume").toDouble(),
+                playsVideo = map["playsVideo"] == true
             )
         }
     }
@@ -79,6 +82,25 @@ fun channelMapOf(metadata: HapticMetadata): Map<String, Any> = mapOf(
     "referencesAudio" to metadata.referencesAudio,
     "referencesVideo" to metadata.referencesVideo
 )
+
+/** The type of the platform views that show videos, which Dart creates */
+const val VIDEO_VIEW_TYPE = "hapticlabs_player/video_view"
+
+/** @return The name of the channel of the video view [viewId] */
+fun videoViewChannelName(viewId: Int) = "hapticlabs_player/video_view_$viewId"
+
+/**
+ * @param source A video as the Dart side names it: an http(s) URL, a file URI, an absolute path in
+ * the filesystem or a path in the app's assets
+ * @return [source] as the engine's video view reads it, with paths in the app's assets as `asset:`
+ * URIs, which Media3 reads from the assets
+ */
+fun videoSourceOf(source: String): String =
+    if (source.startsWith("/") || source.contains("://")) {
+        source
+    } else {
+        URI("asset", "", "/$source", null, null).toString()
+    }
 
 private fun mapOf(arguments: Any?): Map<*, *> =
     arguments as? Map<*, *> ?: throw IllegalArgumentException("Expected a map of arguments, got $arguments")

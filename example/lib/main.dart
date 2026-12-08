@@ -14,6 +14,13 @@ void main() {
 const buttonAhap = 'AHAP/Button.ahap';
 const purringAhap = 'AHAP/CatPurring.ahap';
 
+/// An AHAP file that links a video, `sintel.mp4` next to it. The video's path
+/// is like the file's metadata lists it in `mediaPaths`. The video is 0:25 to
+/// 0:31 of the Sintel trailer, (c) copyright Blender Foundation |
+/// durian.blender.org, licensed under CC BY 3.0.
+const sintelAhap = 'AHAP/sintel.ahap';
+const sintelVideo = 'AHAP/sintel.mp4';
+
 /// The Android-only files, from the app's assets
 const envelopeXml = 'Android samples/envelope.xml';
 const heartbeatXml = 'Android samples/heartbeat.xml';
@@ -64,8 +71,8 @@ class _MyAppState extends State<MyApp> {
   Future<void> updateAndroidHapticSupportLevel() async {
     // 0: no haptics, 1: on/off, 2: amplitude control, 3: audio-coupled,
     // 4: envelope-controlled
-    final level = (await _hapticlabsPlayer.getAndroidConstants())
-        .hapticSupportLevel;
+    final level =
+        (await _hapticlabsPlayer.getAndroidConstants()).hapticSupportLevel;
     setState(() {
       androidHapticSupportLevel = level;
     });
@@ -321,19 +328,22 @@ class _MyAppState extends State<MyApp> {
           return 'XML played';
         });
       }),
-      _button(heartbeat == null ? 'Play repeating XML' : 'Stop repeating XML', () {
-        final playing = heartbeat;
-        if (playing != null) {
-          playing.abort();
-          return;
-        }
-        // Repeating effects play until their playback is aborted
-        playAbortable(
-          () => _hapticlabsPlayer.playAndroidXML(heartbeatXml),
-          (playback) => heartbeat = playback,
-          'Heartbeat stopped',
-        );
-      }),
+      _button(
+        heartbeat == null ? 'Play repeating XML' : 'Stop repeating XML',
+        () {
+          final playing = heartbeat;
+          if (playing != null) {
+            playing.abort();
+            return;
+          }
+          // Repeating effects play until their playback is aborted
+          playAbortable(
+            () => _hapticlabsPlayer.playAndroidXML(heartbeatXml),
+            (playback) => heartbeat = playback,
+            'Heartbeat stopped',
+          );
+        },
+      ),
       _button('Play AHAP as on a level 1 device', () {
         run(() async {
           // hapticSupportLevel loads the file for another playback method
@@ -454,6 +464,32 @@ class _MyAppState extends State<MyApp> {
     ]);
   }
 
+  Widget _buildVideoControls() {
+    return _section('Video', [
+      // Shows the video, still at its start until a playback with playsVideo
+      // plays it along. Android apps include the view with
+      // hapticlabs_player.video=true in android/gradle.properties
+      AspectRatio(
+        aspectRatio: 16 / 9,
+        child: HapticVideoView(
+          source: sintelVideo,
+          onError: (message) => setStatus('The video failed: $message'),
+        ),
+      ),
+      _button('Play AHAP with video', () {
+        run(() async {
+          // The video plays along with the haptics and the video's audio,
+          // which the AHAP file links
+          await _hapticlabsPlayer.playAHAP(
+            sintelAhap,
+            options: const PlaybackOptions(playsVideo: true),
+          );
+          return 'AHAP played with video';
+        });
+      }),
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
     final isIOS = defaultTargetPlatform == TargetPlatform.iOS;
@@ -472,6 +508,7 @@ class _MyAppState extends State<MyApp> {
                   child: Text(status, textAlign: TextAlign.center),
                 ),
                 _buildCrossPlatformControls(),
+                _buildVideoControls(),
                 if (isIOS) _buildIOSControls(),
                 if (isAndroid) _buildAndroidControls(),
                 if (isAndroid) _buildAndroidDeprecatedControls(),

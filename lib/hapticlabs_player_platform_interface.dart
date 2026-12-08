@@ -89,6 +89,10 @@ class PlaybackOptions extends LoadOptions {
   /// the file sets.
   final double audioVolume;
 
+  /// Whether the `HapticVideoView`s on screen play along with the playback, in
+  /// sync with its haptics and audio, until it ends.
+  final bool playsVideo;
+
   const PlaybackOptions({
     super.hapticSupportLevel,
     this.seek = 0,
@@ -97,6 +101,7 @@ class PlaybackOptions extends LoadOptions {
     this.durationScale = 1,
     this.accuratePulses = false,
     this.audioVolume = 1,
+    this.playsVideo = false,
   });
 
   @override

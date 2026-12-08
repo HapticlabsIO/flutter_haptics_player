@@ -14,6 +14,9 @@ public class HapticlabsFlutterPlayer: NSObject, FlutterPlugin {
       name: "hapticlabs_player", binaryMessenger: registrar.messenger())
     let instance = HapticlabsFlutterPlayer()
     registrar.addMethodCallDelegate(instance, channel: channel)
+    registrar.register(
+      HapticlabsVideoViewFactory(messenger: registrar.messenger()),
+      withId: HapticlabsVideoViewFactory.viewType)
   }
 
   public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
@@ -38,11 +41,18 @@ public class HapticlabsFlutterPlayer: NSObject, FlutterPlugin {
       let id = request.playbackId
       // Registered before playing, so that a playback that completes at once unregisters itself
       playbacks[id] = {}
+      var stopVideo: @MainActor () -> Void = {}
       let abort = player.play(
         path: request.path, seek: request.seek, amplitudeScale: request.amplitudeScale,
         frequencyOffset: request.frequencyOffset, durationScale: request.durationScale,
-        audioVolume: request.audioVolume
+        audioVolume: request.audioVolume,
+        onStart: { start in
+          if request.playsVideo {
+            stopVideo = HapticlabsVideoViewFactory.videoViews.playAlong(start)
+          }
+        }
       ) { [self] in
+        stopVideo()
         playbacks[id] = nil
         result(nil)
       }
@@ -120,8 +130,8 @@ public class HapticlabsFlutterPlayer: NSObject, FlutterPlugin {
   }
 
   /// The arguments of `play`: a `LoadRequest` with the id the Dart side gave the playback for
-  /// `abortPlayback`, and the options as the player takes them. `accuratePulses` is Android's
-  /// and ignored.
+  /// `abortPlayback`, the options as the player takes them, and whether the video views play
+  /// along. `accuratePulses` is Android's and ignored.
   private struct PlaybackRequest {
     let playbackId: Int
     let path: String
@@ -130,6 +140,7 @@ public class HapticlabsFlutterPlayer: NSObject, FlutterPlugin {
     let frequencyOffset: Double
     let durationScale: Double
     let audioVolume: Double
+    let playsVideo: Bool
 
     init(_ arguments: Any?) throws {
       let map = try Arguments.dictionary(arguments)
@@ -140,6 +151,7 @@ public class HapticlabsFlutterPlayer: NSObject, FlutterPlugin {
       frequencyOffset = try Arguments.double(map["frequencyOffset"], "frequencyOffset")
       durationScale = try Arguments.double(map["durationScale"], "durationScale")
       audioVolume = try Arguments.double(map["audioVolume"], "audioVolume")
+      playsVideo = map["playsVideo"] as? Bool ?? false
     }
   }
 
