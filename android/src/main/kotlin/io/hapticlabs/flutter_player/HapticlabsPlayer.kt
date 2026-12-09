@@ -2,6 +2,9 @@ package io.hapticlabs.flutter_player
 
 import android.content.Context
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -9,6 +12,7 @@ import io.flutter.plugin.common.MethodChannel.MethodCallHandler
 import io.flutter.plugin.common.MethodChannel.Result
 import io.hapticlabs.ahapplayer.AhapPlayer
 import io.hapticlabs.engine.HapticPlayer
+import io.hapticlabs.engine.PlaybackStart
 import io.hapticlabs.hapticlabsplayer.HapticlabsPlayer as Player
 import io.hapticlabs.xmlplayer.XmlPlayer
 import androidx.core.util.size
@@ -33,6 +37,8 @@ class HapticlabsPlayer :
 
     /** What aborts the playbacks in progress, by the ids the Dart side gave them */
     private val playbacks = HashMap<Int, () -> Unit>()
+
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun onAttachedToEngine(hapticlabsPlayerBinding: FlutterPlugin.FlutterPluginBinding) {
         channel = MethodChannel(hapticlabsPlayerBinding.binaryMessenger, "hapticlabs_player")
@@ -69,32 +75,38 @@ class HapticlabsPlayer :
         when (call.method) {
             "play" -> {
                 val request = PlaybackRequest.of(call.arguments)
-                val id = request.playbackId
-                // Registered before playing, so that a playback that completes at once
-                // unregisters itself
-                playbacks[id] = {}
-                var stopVideo = {}
-                val abort = playerOf(request.load.format).play(
-                    request.load.path,
-                    request.load.hapticSupportLevel,
-                    request.seekMillis,
-                    request.amplitudeScale,
-                    request.frequencyOffset,
-                    request.durationScale,
-                    request.accuratePulses,
-                    request.audioVolume,
-                    startCallback = { start ->
-                        if (request.playsVideo) {
-                            stopVideo = Video.playAlong(start)
-                        }
+                val player = playerOf(request.load.format)
+                startPlayback(request.playbackId, request.videoViewId, request.seekMillis, result) { startCallback, completionCallback ->
+                    val looping = if (request.loop) {
+                        Video.playLooping(player, request, startCallback, completionCallback)
+                    } else {
+                        null
                     }
-                ) {
-                    stopVideo()
-                    playbacks.remove(id)
-                    result.success(null)
+                    looping ?: player.play(
+                        request.load.path,
+                        request.load.hapticSupportLevel,
+                        request.seekMillis,
+                        request.amplitudeScale,
+                        request.frequencyOffset,
+                        request.durationScale,
+                        request.accuratePulses,
+                        request.audioVolume,
+                        playingAlong(request.videoViewId, startCallback),
+                        completionCallback
+                    )
                 }
-                if (playbacks.containsKey(id)) {
-                    playbacks[id] = abort
+            }
+
+            "playVideo" -> {
+                val request = VideoRequest.of(call.arguments)
+                startPlayback(request.playbackId, request.videoViewId, request.seekMillis, result) { startCallback, completionCallback ->
+                    playClock(
+                        request.seekMillis,
+                        Video.durationMillis(request.videoViewId),
+                        request.loop,
+                        playingAlong(request.videoViewId, startCallback),
+                        completionCallback
+                    )
                 }
             }
 
@@ -189,15 +201,23 @@ class HapticlabsPlayer :
             }
 
             "getAndroidConstants" -> {
+                val capabilities = player.hapticsCapabilities
                 val constants = hashMapOf<String, Any>(
-                    "hapticSupportLevel" to player.hapticsCapabilities.hapticSupportLevel,
-                    "areOnOffHapticsSupported" to player.hapticsCapabilities.supportsOnOff,
-                    "areAmplitudeControlHapticsSupported" to player.hapticsCapabilities.supportsAmplitudeControl,
-                    "areAudioCoupledHapticsSupported" to player.hapticsCapabilities.supportsAudioCoupled,
-                    "areEnvelopeHapticsSupported" to player.hapticsCapabilities.supportsEnvelopeEffects,
-                    "resonanceFrequency" to player.hapticsCapabilities.resonantFrequency,
-                    "qFactor" to player.hapticsCapabilities.qFactor,
+                    "hapticSupportLevel" to capabilities.hapticSupportLevel,
+                    "areOnOffHapticsSupported" to capabilities.supportsOnOff,
+                    "areAmplitudeControlHapticsSupported" to capabilities.supportsAmplitudeControl,
+                    "areAudioCoupledHapticsSupported" to capabilities.supportsAudioCoupled,
+                    "areEnvelopeHapticsSupported" to capabilities.supportsEnvelopeEffects,
+                    "areVendorHapticsSupported" to capabilities.supportsVendorHaptics,
                 )
+                capabilities.vendorHapticsVersion?.let { constants["vendorHapticsVersion"] = it }
+                // NaN where the device doesn't report them, which Dart reads as null
+                if (!capabilities.resonantFrequency.isNaN()) {
+                    constants["resonanceFrequency"] = capabilities.resonantFrequency
+                }
+                if (!capabilities.qFactor.isNaN()) {
+                    constants["qFactor"] = capabilities.qFactor
+                }
 
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
                     val frequencyResponse = player.hapticsCapabilities.frequencyResponse
@@ -239,6 +259,91 @@ class HapticlabsPlayer :
                 result.notImplemented()
             }
         }
+    }
+
+    /**
+     * @return [startCallback], which also plays the video view whose platform view has the id
+     * [videoViewId] along with the playback
+     */
+    private fun playingAlong(videoViewId: Int, startCallback: (PlaybackStart) -> Unit): (PlaybackStart) -> Unit = {
+        Video.playAlong(videoViewId, it)
+        startCallback(it)
+    }
+
+    /**
+     * Starts a playback with [play], which takes the start and completion callbacks and returns
+     * what aborts it, and sends [result] once it completes or is aborted with `abortPlayback` where
+     * it was then, in seconds of its time. [play] plays the video view whose platform view has the
+     * id [videoViewId] along, if any, such as through [playingAlong]: once the playback ends, it
+     * goes back to its start, and once it's aborted, it stays where it is.
+     */
+    private fun startPlayback(
+        id: Int,
+        videoViewId: Int,
+        seekMillis: Long,
+        result: Result,
+        play: (startCallback: (PlaybackStart) -> Unit, completionCallback: () -> Unit) -> () -> Unit
+    ) {
+        // Registered before playing, so that a playback that completes at once unregisters itself
+        playbacks[id] = {}
+        var start: PlaybackStart? = null
+        var isAborted = false
+        val abort = play({ start = it }) {
+            if (isAborted) Video.pause(videoViewId) else Video.rewind(videoViewId)
+            playbacks.remove(id)
+            val positionMillis = start?.let { SystemClock.uptimeMillis() - it.uptimeMillis } ?: seekMillis
+            result.success(positionMillis / 1000.0)
+        }
+        if (playbacks.containsKey(id)) {
+            playbacks[id] = {
+                isAborted = true
+                abort()
+            }
+        }
+    }
+
+    /**
+     * Plays nothing but time, for a video without haptics: starts right away from [seekMillis], and
+     * completes once [durationMillis] passed, if it's known, or when aborted. With [loop], it starts
+     * again from the start each time [durationMillis] passed instead, until aborted.
+     *
+     * @return What aborts it
+     */
+    private fun playClock(
+        seekMillis: Long,
+        durationMillis: Long?,
+        loop: Boolean,
+        startCallback: (PlaybackStart) -> Unit,
+        completionCallback: () -> Unit
+    ): () -> Unit {
+        // Identifies what the clock scheduled, so that aborting drops it
+        val token = Any()
+        var isComplete = false
+        val complete = {
+            if (!isComplete) {
+                isComplete = true
+                mainHandler.removeCallbacksAndMessages(token)
+                completionCallback()
+            }
+        }
+        var startUptimeMillis = SystemClock.uptimeMillis() - seekMillis
+        startCallback(PlaybackStart(startUptimeMillis, 1.0))
+        if (durationMillis != null) {
+            val end = object : Runnable {
+                override fun run() {
+                    if (!loop || durationMillis <= 0) {
+                        complete()
+                        return
+                    }
+                    // From where the last round ended, so that the rounds don't drift
+                    startUptimeMillis += durationMillis
+                    startCallback(PlaybackStart(startUptimeMillis, 1.0))
+                    mainHandler.postAtTime(this, token, startUptimeMillis + durationMillis)
+                }
+            }
+            mainHandler.postAtTime(end, token, startUptimeMillis + durationMillis)
+        }
+        return complete
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {

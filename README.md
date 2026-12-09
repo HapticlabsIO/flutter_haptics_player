@@ -11,7 +11,7 @@ This project is hosted [here](https://github.com/HapticlabsIO/flutter_haptics_pl
 - Play AHAP files on Android and iOS, with the audio they reference
 - Play vibration XML files on Android
 - Seek into files, scale their haptics, abort playbacks, preload files and read what they play
-- Show the video a file links, in sync with its haptics and audio
+- Show the video a file links, in sync with its haptics and audio, pause it and play it on repeat
 - Play predefined haptic effects
 
 ## Installation
@@ -99,15 +99,18 @@ await player.unloadAllAHAP();
 ### Video
 
 ```dart
-// Shows the video, still at its start until a playback with playsVideo plays it along
+// Shows the video and plays the haptic file along with it, unless paused
 AspectRatio(
   aspectRatio: 16 / 9,
-  child: HapticVideoView(source: 'haptics/sample.mp4'),
-);
-
-player.playAHAP(
-  'haptics/sample.ahap',
-  options: const PlaybackOptions(playsVideo: true),
+  child: HapticVideoView(
+    source: 'haptics/sample.mp4',
+    haptics: const HapticPaths(
+      androidPath: 'haptics/sample.ahap',
+      iosPath: 'haptics/sample.ahap',
+    ),
+    paused: paused,
+    onEnd: () => setState(() => paused = true),
+  ),
 );
 ```
 
@@ -167,7 +170,7 @@ Returns a [`HapticPlayback`](#hapticplayback), a `Future` that completes when th
 
 #### `Future<void> preloadAHAP(String path, {LoadOptions options})`
 
-Preloads an AHAP file for low-latency playback, and keeps it in memory until `unloadAHAP` or `unloadAllAHAP`.
+Preloads an AHAP file for low-latency playback, and keeps it in memory until `unloadAHAP` or `unloadAllAHAP`. On iOS it also keeps Core Haptics players made for it, which playbacks with the options it was loaded with and the full audio volume start on. Core Haptics holds about 4 MB of media audio across the app: once that runs out, the players kept the longest are released first, and are made again when their file plays next. Preloading also starts the engine they play on, until it stops after about 2 minutes idle, so that the first playback needn't wait for it. For a file whose media audio Core Haptics plays, that uses the app's audio session, as playing does, which with the default category stops other apps' music.
 
 - **path**: The file path to the `.ahap` file, as for `playAHAP`.
 - **options**: How the file is loaded, see [`LoadOptions`](#loadoptions).
@@ -267,7 +270,8 @@ How a file plays. The scales and the offset change the haptics, and `durationSca
 - **durationScale** (`double`, 1): What to multiply the durations of the haptics with, such as 2 to play them half as fast. More than 0. Transients stay transients. Stretches the media's audio too, by 0.5 to 2.
 - **accuratePulses** (`bool`, `false`, Android): Whether pulses play as the device's primitives on haptic support levels 1, 2 and 4, which is crisper, but silences the other haptics around each pulse for about a tenth of a second.
 - **audioVolume** (`double`, 1): The volume of the media's audio, from 0 for silence to 1 for the volume the file sets.
-- **playsVideo** (`bool`, `false`): Whether the [`HapticVideoView`](#hapticvideoview)s on screen play along with the playback, in sync with its haptics and audio, until it ends.
+
+`copyWith` replaces some of them, and options of the same values are equal.
 
 #### `LoadOptions`
 
@@ -289,16 +293,30 @@ What a haptic file plays:
 #### `HapticVideoView`
 
 ```dart
-HapticVideoView(source: path, onLoad: () { … }, onError: (message) { … })
+HapticVideoView(
+  source: videoPath,
+  haptics: HapticPaths(androidPath: …, iosPath: …),
+  paused: …,
+  loop: …,
+  playbackOptions: …,
+  onLoad: () { … },
+  onEnd: () { … },
+  onError: (message) { … },
+)
 ```
 
-A widget that shows a video, muted and letterboxed to fit, still at its start. Once a playback started with `playsVideo` starts, it plays the video along with it natively: from where the playback is, at the rate `durationScale` plays the media's audio, until the playback ends. Then it goes back to the start. A view shown while such a playback plays joins it from where it is, which seeks the video and stalls it briefly. All views on screen follow the latest playback with `playsVideo`.
+A widget that shows a video, muted and letterboxed to fit, and plays a haptic file along with it, with the audio of the media the file links. The haptic playback sets the time, and the video follows it natively: the playback starts once the video is loaded, from the start, and the video plays from where the playback is, at the rate `durationScale` plays the media's audio. Pausing stops the haptics, the audio and the video where they are, and they go on from there together. At the end, the video goes back to its start. Without haptics, the video plays by itself, still muted, and pausing, resuming and `onEnd` work the same.
 
-- **source** (`String`): The video: an http(s) URL, a file URL, an absolute path in the filesystem or a path in the app's assets (Android) or main bundle (iOS), like the `mediaPaths` of a file's [metadata](#hapticmetadata).
-- **onLoad** (`VoidCallback?`): Called once the video is loaded and shows its first frame. To start a playback along with its video from the first frame, wait for it.
+- **source** (`String`): The video: an http(s) URL, a file URL, an absolute path in the filesystem or a path in the app's assets (Android) or main bundle (iOS), like the `mediaPaths` of a file's [metadata](#hapticmetadata). Another video joins the haptics where they are, once it's loaded; along with other haptics, or without haptics, it starts from the beginning.
+- **haptics** (`HapticPaths?`): The haptic file that plays along: an AHAP file, or on Android a vibration XML file, by its `androidPath` and `iosPath`. Another file, or one added to a video that plays, starts where the video is, and without one the video plays on from where it is. Without one for the platform the app runs on, the video plays by itself.
+- **paused** (`bool`, `false`): Whether the haptics, the audio and the video stop where they are. `false` plays them once the video is loaded.
+- **loop** (`bool`, `false`): Whether the haptics and the video play on repeat. Each round lasts until both the haptic file and the video ended, so the longer of the two sets its length, and then both start again from their beginning. Without haptics, the video repeats. A change while it plays goes on from where it is.
+- **playbackOptions** (`PlaybackOptions`): How the haptic file plays, other than `seek`, which doesn't apply. A change while it plays restarts it from where it is. Without haptics, they don't apply.
+- **onLoad** (`VoidCallback?`): Called once the video is loaded and shows its first frame.
+- **onEnd** (`VoidCallback?`): Called once the haptic file, or without one the video, played to its end, which a `loop` never does. It plays again once `paused` turned `true` and then `false`.
 - **onError** (`ValueChanged<String>?`): Called with why, if the video fails to load.
 
-On Android, apps include it with `hapticlabs_player.video=true` in `android/gradle.properties`; without it, its platform view fails to be created, with an error that says so. The video's audio doesn't play: link the video in the haptic file to play its audio along with the haptics. The video starts when the playback does, and then runs on its own clock. Videos at URLs stream, and may fall behind while they buffer. It's the haptics engine's `HapticVideoView` of [Android](https://github.com/HapticlabsIO/android-haptics-engine) and [iOS](https://github.com/HapticlabsIO/swift-haptics-engine) in a platform view.
+It throws an `ArgumentError` for `playbackOptions` outside of their ranges, and on Android for haptics of another format than AHAP or vibration XML. On Android, apps include it with `hapticlabs_player.video=true` in `android/gradle.properties`; without it, its platform view fails to be created, with an error that says so. The video's audio doesn't play: link the video in the haptic file to play its audio along with the haptics. Preload the haptic file to start without delay, and with `loop`, so that each round doesn't load it before it starts. Disposing the widget stops its playback. The video starts when the playback does, and then runs on its own clock. Videos at URLs stream, and may fall behind while they buffer. It's the haptics engine's `HapticVideoView` of [Android](https://github.com/HapticlabsIO/android-haptics-engine) and [iOS](https://github.com/HapticlabsIO/swift-haptics-engine) in a platform view.
 
 ### `AndroidHapticlabsPlayer` extension
 
@@ -385,6 +403,8 @@ class AndroidHapticCapabilities {
   final bool areAmplitudeControlHapticsSupported;
   final bool areAudioCoupledHapticsSupported;
   final bool areEnvelopeHapticsSupported;
+  final bool areVendorHapticsSupported; // A vendor haptics engine, such as Xiaomi's for IEEE 2861.3
+  final int? vendorHapticsVersion; // The version of the format it plays
   final double? resonanceFrequency;
   final double? qFactor;
   final double? minFrequency;
@@ -417,7 +437,7 @@ import 'package:hapticlabs_player/hapticlabs_player_ios.dart';
 
 #### `Future<void> setHapticsMute(bool mute)`
 
-Sets whether the haptics of AHAP files are muted. Playbacks go on meanwhile, and the audio of their media plays on. Predefined haptic effects are not affected.
+Sets whether the haptics of AHAP files are muted. Playbacks go on meanwhile, and the audio of their media plays on. While Core Haptics plays media audio, the haptics fade out, and back in, over about a second. Predefined haptic effects are not affected.
 
 - **mute**: Whether to mute haptics defined by AHAP files.
 

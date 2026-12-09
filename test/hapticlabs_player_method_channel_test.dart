@@ -42,7 +42,6 @@ void main() {
         durationScale: 2,
         accuratePulses: true,
         audioVolume: 0.75,
-        playsVideo: true,
       ),
     );
 
@@ -58,7 +57,8 @@ void main() {
       'durationScale': 2.0,
       'accuratePulses': true,
       'audioVolume': 0.75,
-      'playsVideo': true,
+      'videoViewId': -1,
+      'loop': false,
     });
   });
 
@@ -80,9 +80,59 @@ void main() {
       'durationScale': 1.0,
       'accuratePulses': false,
       'audioVolume': 1.0,
-      'playsVideo': false,
+      'videoViewId': -1,
+      'loop': false,
     });
   });
+
+  test('playWithVideo names the video view and whether it loops', () async {
+    reply = 2.5;
+
+    final stoppedAt = await platform.playWithVideo(
+      HapticFormat.ahap,
+      'AHAP/sintel.ahap',
+      const PlaybackOptions(seek: 1),
+      videoViewId: 7,
+      loop: true,
+    );
+
+    expect(stoppedAt, 2.5);
+    expect(calls.single.method, 'play');
+    expect(calls.single.arguments, containsPair('videoViewId', 7));
+    expect(calls.single.arguments, containsPair('loop', true));
+  });
+
+  test('playVideo plays the video view from the seek', () async {
+    reply = 3.0;
+
+    final stoppedAt = await platform.playVideo(
+      videoViewId: 7,
+      seek: 1.5,
+      loop: true,
+    );
+
+    expect(stoppedAt, 3.0);
+    expect(calls.single.method, 'playVideo');
+    expect(calls.single.arguments, {
+      'playbackId': 1,
+      'videoViewId': 7,
+      'seek': 1.5,
+      'loop': true,
+    });
+  });
+
+  test(
+    'a playback the native side does not place stopped at its seek',
+    () async {
+      final stoppedAt = await platform.playVideo(
+        videoViewId: 7,
+        seek: 1.5,
+        loop: false,
+      );
+
+      expect(stoppedAt, 1.5);
+    },
+  );
 
   test('abort names the playback', () async {
     final first = platform.play(
@@ -210,6 +260,40 @@ void main() {
     );
     await platform.play(HapticFormat.ahap, 'a.ahap', const PlaybackOptions());
     expect(calls.single.method, 'play');
+  });
+
+  test('getAndroidConstants reads the capabilities the device reports', () async {
+    reply = {
+      'hapticSupportLevel': 4,
+      'areOnOffHapticsSupported': true,
+      'areAmplitudeControlHapticsSupported': true,
+      'areAudioCoupledHapticsSupported': false,
+      'areEnvelopeHapticsSupported': true,
+      'areVendorHapticsSupported': true,
+      'vendorHapticsVersion': 2,
+      'resonanceFrequency': 170.0,
+      'frequencyResponse': {150: 0.5, 170: 1.0},
+    };
+
+    final capabilities = await platform.getAndroidConstants();
+
+    expect(calls.single.method, 'getAndroidConstants');
+    expect(capabilities.hapticSupportLevel, 4);
+    expect(capabilities.areEnvelopeHapticsSupported, isTrue);
+    expect(capabilities.areVendorHapticsSupported, isTrue);
+    expect(capabilities.vendorHapticsVersion, 2);
+    expect(capabilities.resonanceFrequency, 170.0);
+    expect(capabilities.qFactor, isNull);
+    expect(capabilities.frequencyResponse, {150: 0.5, 170: 1.0});
+  });
+
+  test('getAndroidConstants reads missing vendor haptics as none', () async {
+    reply = {'hapticSupportLevel': 1};
+
+    final capabilities = await platform.getAndroidConstants();
+
+    expect(capabilities.areVendorHapticsSupported, isFalse);
+    expect(capabilities.vendorHapticsVersion, isNull);
   });
 
   test('the deprecated formats only play on Android', () async {

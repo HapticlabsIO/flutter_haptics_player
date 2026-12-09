@@ -12,7 +12,7 @@ export 'hapticlabs_player_platform_interface.dart'
         IOSPredefinedHapticEffect,
         LoadOptions,
         PlaybackOptions;
-export 'hapticlabs_video_view.dart' show HapticVideoView;
+export 'hapticlabs_video_view.dart' show HapticPaths, HapticVideoView;
 
 /// The format a file on Android plays as, by its extension: one of the haptics
 /// engine's, or null for the deprecated formats, OGG files and directories.
@@ -199,7 +199,9 @@ class HapticlabsPlayer {
   }
 
   /// Preloads an AHAP file for low-latency playback, and keeps it in memory
-  /// until [unloadAHAP] or [unloadAllAHAP].
+  /// until [unloadAHAP] or [unloadAllAHAP]. On iOS it also keeps the file's
+  /// Core Haptics players made and starts their engine, releasing the players
+  /// kept the longest once Core Haptics holds no more audio, see the README.
   ///
   /// `path` - The file path to the .ahap file, as for [playAHAP].
   ///

@@ -5,16 +5,27 @@
 #if canImport(HapticsEngine)
 import HapticsEngine
 #endif
+import Foundation
 
 /// Something that plays along with playbacks of haptic files, such as a `HapticVideoView`.
 @MainActor
 public protocol PlaysAlong: AnyObject {
+    /// How long it plays, in seconds of its media, such as the length of a video, once that's
+    /// known. Nil while it isn't, and by default.
+    var duration: TimeInterval? { get }
+
     /// Plays from where the playback that started at `start` is, and on along with it, in place of
     /// what it played along with before.
     func playAlong(_ start: PlaybackStart)
 
     /// Stops playing along and goes back to the start.
     func rewind()
+}
+
+public extension PlaysAlong {
+    var duration: TimeInterval? {
+        nil
+    }
 }
 
 /// Plays its members along with the latest playback passed to `playAlong(_:)`, such as the views

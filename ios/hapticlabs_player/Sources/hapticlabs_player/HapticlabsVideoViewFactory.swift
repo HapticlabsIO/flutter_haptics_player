@@ -2,14 +2,19 @@ import Flutter
 import UIKit
 
 /// Makes the platform views of Dart's `HapticVideoView`, which Dart creates with their source:
-/// the engine's `HapticVideoView`s, which play along with the playbacks started with `playsVideo`
-/// while they're in a window.
+/// the engine's `HapticVideoView`s, which the plugin plays by the ids of their platform views.
 final class HapticlabsVideoViewFactory: NSObject, FlutterPlatformViewFactory {
   /// The type of the platform views, as Dart names it
   static let viewType = "hapticlabs_player/video_view"
 
-  /// The video views in a window, which play along with the playbacks started with `playsVideo`
-  @MainActor static let videoViews = PlayAlongGroup()
+  /// The video views by the ids of their platform views, which they leave once they're gone
+  @MainActor private static let videoViews = NSMapTable<NSNumber, HapticVideoView>.strongToWeakObjects()
+
+  /// - Returns: The video view whose platform view has the id `videoViewId`, if it's shown
+  @MainActor
+  static func videoView(withId videoViewId: Int) -> HapticVideoView? {
+    videoViews.object(forKey: NSNumber(value: videoViewId))
+  }
 
   private let messenger: FlutterBinaryMessenger
 
@@ -25,11 +30,13 @@ final class HapticlabsVideoViewFactory: NSObject, FlutterPlatformViewFactory {
     -> FlutterPlatformView
   {
     MainActor.assumeIsolated {
-      VideoPlatformView(
+      let platformView = VideoPlatformView(
         source: args as? String ?? "",
         channel: FlutterMethodChannel(
           name: "hapticlabs_player/video_view_\(viewId)", binaryMessenger: messenger)
       )
+      Self.videoViews.setObject(platformView.videoView, forKey: NSNumber(value: viewId))
+      return platformView
     }
   }
 }
@@ -37,13 +44,13 @@ final class HapticlabsVideoViewFactory: NSObject, FlutterPlatformViewFactory {
 /// Shows a video view in Dart. Over its channel, Dart sets its source, and learns when the video
 /// loaded or failed to load.
 private final class VideoPlatformView: NSObject, FlutterPlatformView {
-  private let container: WindowObservingView
+  let videoView: HapticVideoView
   private let channel: FlutterMethodChannel
 
   @MainActor
   init(source: String, channel: FlutterMethodChannel) {
     let videoView = HapticVideoView(frame: .zero)
-    container = WindowObservingView(videoView: videoView)
+    self.videoView = videoView
     self.channel = channel
     super.init()
     videoView.source = Self.url(of: source)
@@ -78,7 +85,7 @@ private final class VideoPlatformView: NSObject, FlutterPlatformView {
   }
 
   func view() -> UIView {
-    container
+    videoView
   }
 
   /// - Parameter source: An http(s) URL, a file URL, an absolute path in the filesystem or a path
@@ -91,32 +98,5 @@ private final class VideoPlatformView: NSObject, FlutterPlatformView {
       return URL(string: source)
     }
     return Bundle.main.resourceURL?.appendingPathComponent(source)
-  }
-}
-
-/// Holds a video view, in the group that plays along while it's in a window.
-private final class WindowObservingView: UIView {
-  private let videoView: HapticVideoView
-
-  init(videoView: HapticVideoView) {
-    self.videoView = videoView
-    super.init(frame: .zero)
-    videoView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-    addSubview(videoView)
-  }
-
-  required init?(coder: NSCoder) {
-    nil
-  }
-
-  override func didMoveToWindow() {
-    super.didMoveToWindow()
-    if window != nil {
-      HapticlabsVideoViewFactory.videoViews.add(videoView)
-    } else {
-      // Rewound, so that it doesn't play on out of sight
-      HapticlabsVideoViewFactory.videoViews.remove(videoView)
-      videoView.rewind()
-    }
   }
 }

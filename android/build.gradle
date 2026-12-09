@@ -55,12 +55,12 @@ android {
     dependencies {
         testImplementation("org.jetbrains.kotlin:kotlin-test")
         // The haptics engine's players, for AHAP and vibration XML files
-        implementation("io.hapticlabs:ahapplayer:0.1.0")
-        implementation("io.hapticlabs:xmlplayer:0.1.0")
+        implementation("io.hapticlabs:ahapplayer:0.1.3")
+        implementation("io.hapticlabs:xmlplayer:0.1.3")
         // The player of the deprecated formats and of OGG files
         implementation("io.hapticlabs:hapticlabsplayer:1.0.0")
         if (videoEnabled) {
-            implementation("io.hapticlabs:haptics-engine-video:0.1.0")
+            implementation("io.hapticlabs:haptics-engine-video:0.1.3")
         }
     }
 

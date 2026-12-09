@@ -47,6 +47,15 @@ class LoadOptions {
 
   const LoadOptions({this.hapticSupportLevel});
 
+  @override
+  bool operator ==(Object other) =>
+      other.runtimeType == runtimeType &&
+      other is LoadOptions &&
+      other.hapticSupportLevel == hapticSupportLevel;
+
+  @override
+  int get hashCode => hapticSupportLevel.hashCode;
+
   /// Throws an [ArgumentError] for a value outside of its range.
   void validate() {
     final level = hapticSupportLevel;
@@ -89,10 +98,6 @@ class PlaybackOptions extends LoadOptions {
   /// the file sets.
   final double audioVolume;
 
-  /// Whether the `HapticVideoView`s on screen play along with the playback, in
-  /// sync with its haptics and audio, until it ends.
-  final bool playsVideo;
-
   const PlaybackOptions({
     super.hapticSupportLevel,
     this.seek = 0,
@@ -101,8 +106,50 @@ class PlaybackOptions extends LoadOptions {
     this.durationScale = 1,
     this.accuratePulses = false,
     this.audioVolume = 1,
-    this.playsVideo = false,
   });
+
+  /// These options, with the given ones in place of theirs.
+  PlaybackOptions copyWith({
+    int? hapticSupportLevel,
+    double? seek,
+    double? amplitudeScale,
+    double? frequencyOffset,
+    double? durationScale,
+    bool? accuratePulses,
+    double? audioVolume,
+  }) {
+    return PlaybackOptions(
+      hapticSupportLevel: hapticSupportLevel ?? this.hapticSupportLevel,
+      seek: seek ?? this.seek,
+      amplitudeScale: amplitudeScale ?? this.amplitudeScale,
+      frequencyOffset: frequencyOffset ?? this.frequencyOffset,
+      durationScale: durationScale ?? this.durationScale,
+      accuratePulses: accuratePulses ?? this.accuratePulses,
+      audioVolume: audioVolume ?? this.audioVolume,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is PlaybackOptions &&
+      super == other &&
+      other.seek == seek &&
+      other.amplitudeScale == amplitudeScale &&
+      other.frequencyOffset == frequencyOffset &&
+      other.durationScale == durationScale &&
+      other.accuratePulses == accuratePulses &&
+      other.audioVolume == audioVolume;
+
+  @override
+  int get hashCode => Object.hash(
+    hapticSupportLevel,
+    seek,
+    amplitudeScale,
+    frequencyOffset,
+    durationScale,
+    accuratePulses,
+    audioVolume,
+  );
 
   @override
   void validate() {
@@ -196,6 +243,16 @@ class HapticPlayback extends DelegatingFuture<void> {
   HapticPlayback.none() : this(Future.value(), () {});
 }
 
+/// A playback that a `HapticVideoView` plays: a `Future` that completes with
+/// where it was when it completed or was aborted, in seconds of its time, as
+/// `seek` counts them, of the round it was in if it loops.
+class PositionedPlayback extends DelegatingFuture<double> {
+  /// Aborts the playback, which completes it. Does nothing once it completed.
+  final void Function() abort;
+
+  PositionedPlayback(super.stoppedAt, this.abort);
+}
+
 abstract class HapticlabsPlayerPlatform extends PlatformInterface {
   /// Constructs a HapticlabsPlayerPlatform.
   HapticlabsPlayerPlatform() : super(token: _token);
@@ -225,6 +282,32 @@ abstract class HapticlabsPlayerPlatform extends PlatformInterface {
     PlaybackOptions options,
   ) {
     throw UnimplementedError('play() has not been implemented.');
+  }
+
+  /// Plays a file like [play], with the video view whose platform view has
+  /// the id [videoViewId] playing along: once the playback ends, it goes back
+  /// to its start, and once it's aborted, it stays where it is. With [loop],
+  /// the file and the video play on repeat until aborted, each round lasting
+  /// until both ended.
+  PositionedPlayback playWithVideo(
+    HapticFormat format,
+    String path,
+    PlaybackOptions options, {
+    required int videoViewId,
+    required bool loop,
+  }) {
+    throw UnimplementedError('playWithVideo() has not been implemented.');
+  }
+
+  /// Plays the video of the video view whose platform view has the id
+  /// [videoViewId] by itself, from [seek] seconds until it ends, or with
+  /// [loop] on repeat until aborted, like [playWithVideo].
+  PositionedPlayback playVideo({
+    required int videoViewId,
+    required double seek,
+    required bool loop,
+  }) {
+    throw UnimplementedError('playVideo() has not been implemented.');
   }
 
   Future<void> preload(HapticFormat format, String path, LoadOptions options) {
@@ -322,12 +405,21 @@ abstract class HapticlabsPlayerPlatform extends PlatformInterface {
   }
 }
 
+/// The haptic capabilities of the Android device the app runs on.
 class AndroidHapticCapabilities {
   final int hapticSupportLevel;
   final bool areOnOffHapticsSupported;
   final bool areAmplitudeControlHapticsSupported;
   final bool areAudioCoupledHapticsSupported;
   final bool areEnvelopeHapticsSupported;
+
+  /// Whether the OS has a vendor haptics engine, such as Xiaomi's for
+  /// IEEE 2861.3.
+  final bool areVendorHapticsSupported;
+
+  /// The version of the format the vendor haptics engine plays, if there is
+  /// one.
+  final int? vendorHapticsVersion;
   final double? resonanceFrequency;
   final double? qFactor;
   final double? minFrequency;
@@ -345,6 +437,8 @@ class AndroidHapticCapabilities {
     required this.areAmplitudeControlHapticsSupported,
     required this.areAudioCoupledHapticsSupported,
     required this.areEnvelopeHapticsSupported,
+    this.areVendorHapticsSupported = false,
+    this.vendorHapticsVersion,
     this.resonanceFrequency,
     this.qFactor,
     this.minFrequency,
@@ -366,6 +460,8 @@ class AndroidHapticCapabilities {
       areAudioCoupledHapticsSupported:
           map['areAudioCoupledHapticsSupported'] ?? false,
       areEnvelopeHapticsSupported: map['areEnvelopeHapticsSupported'] ?? false,
+      areVendorHapticsSupported: map['areVendorHapticsSupported'] ?? false,
+      vendorHapticsVersion: map['vendorHapticsVersion'],
       resonanceFrequency: map['resonanceFrequency'],
       qFactor: map['qFactor'],
       minFrequency: map['minFrequency'],

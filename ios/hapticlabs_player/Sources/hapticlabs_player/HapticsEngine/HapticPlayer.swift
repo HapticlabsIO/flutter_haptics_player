@@ -53,7 +53,15 @@ open class HapticPlayer: NSObject {
     /// Preloads a haptic file for low-latency playback.
     ///
     /// Loads it in the background, extracting its media's audio first unless that's on disk
-    /// already. Keeps what it loaded in memory until `unload(path:)` or `unloadAll()`.
+    /// already. Keeps what it loaded in memory until `unload(path:)` or `unloadAll()`, along with
+    /// Core Haptics players made for it, so that `play` with the default `seek`, scales and
+    /// `audioVolume` starts without making them. Starts the engine they play on, which stops
+    /// again after a while idle.
+    ///
+    /// Core Haptics holds about 4 MB of media audio at once, across the app. Whenever a preload or
+    /// a playback needs room for its audio, the players kept the longest are released first. Their
+    /// file stays preloaded, and plays as if not preloaded the next time, after which its players
+    /// are kept again.
     ///
     /// - Parameters:
     ///   - path: The path to the haptic file. Can be an absolute path in the filesystem or a path
@@ -177,13 +185,23 @@ final class HapticEngine {
     private static let cacheDirectoryName = "hapticlabsHapticsEngineCache"
 
     private let loader: HapticLoader
-    /// Nil on devices without haptics
+    /// Plays haptics without the app's audio session. Nil on devices without haptics
     private let hapticEngine: CHHapticEngine?
+    /// Plays the media audio that Core Haptics can play, together with the haptics. Made once a
+    /// playback has such audio, as it uses the app's audio session
+    private var mediaAudioEngine: CHHapticEngine?
 
     private var preloaded: [LoadKey: PlayableHaptics] = [:]
     private var preloading: [LoadKey: Preload] = [:]
+    /// Players of the preloaded files that aren't playing, made to play them with
+    /// `keptPlayersOptions(of:)`, so that their playbacks start without making them
+    private var keptPlayers = KeptPlayers<LoadKey, CoreHapticsPlayers>(holdsAudio: { !$0.audio.isEmpty })
     /// The playbacks that haven't completed, to mute
     private var playbacks: [Playback] = []
+    /// The audio files, as a playback plays them together, that Core Haptics couldn't hold while
+    /// it held no other audio. They play on `AVAudioPlayer`s, rather than releasing kept players in
+    /// vain again
+    private var audioCoreHapticsCantHold: Set<[URL]> = []
 
     /// The last of the loads and cache changes, which run one after another
     private var lastBackgroundTask: Task<Void, Never>?
@@ -194,11 +212,15 @@ final class HapticEngine {
 
     var isHapticsMuted: Bool {
         get { hapticEngine?.isMutedForHaptics ?? false }
-        set { hapticEngine?.isMutedForHaptics = newValue }
+        set {
+            hapticEngine?.isMutedForHaptics = newValue
+            mediaAudioEngine?.isMutedForHaptics = newValue
+        }
     }
 
     var isAudioMuted = false {
         didSet {
+            mediaAudioEngine?.isMutedForAudio = isAudioMuted
             playbacks.forEach { $0.isAudioMuted = isAudioMuted }
         }
     }
@@ -214,6 +236,7 @@ final class HapticEngine {
             resourcesDirectory: Bundle.main.resourceURL ?? Bundle.main.bundleURL
         )
         hapticEngine = makeHapticEngine()
+        releaseKeptPlayers(onResetOf: hapticEngine)
         runInBackground { $0.dropStaleFiles() }
     }
 
@@ -237,6 +260,7 @@ final class HapticEngine {
             if self.preloading[key] === preload {
                 self.preloading[key] = nil
                 self.preloaded[key] = playable
+                self.keepPlayers(of: playable, for: key)
             }
             preload.completions.forEach { $0() }
         }
@@ -259,9 +283,9 @@ final class HapticEngine {
         }
         playbacks.append(playback)
         if let preloadedHaptics = preloaded[key] {
-            start(playback, of: preloadedHaptics, with: options)
+            start(playback, of: preloadedHaptics, preloadedFor: key, with: options)
         } else {
-            loadInBackground(key, playing: options.haptics) { self.start(playback, of: $0, with: options) }
+            loadInBackground(key, playing: options.haptics) { self.start(playback, of: $0, preloadedFor: nil, with: options) }
         }
         return playback.abort
     }
@@ -269,6 +293,7 @@ final class HapticEngine {
     /// See `HapticPlayer.unload`
     func unload(_ key: LoadKey) {
         let wasPreloading = preloading.removeValue(forKey: key) != nil
+        keptPlayers.release { $0 == key }
         if preloaded.removeValue(forKey: key) == nil && !wasPreloading {
             logger.warning("Tried to unload a non-loaded \(key.format.name, privacy: .public) file: \(key.path, privacy: .public)")
         }
@@ -278,6 +303,7 @@ final class HapticEngine {
     func unloadAll(of format: HapticFormat) {
         preloading = preloading.filter { $0.key.format.name != format.name }
         preloaded = preloaded.filter { $0.key.format.name != format.name }
+        keptPlayers.release { $0.format.name == format.name }
     }
 
     /// See `HapticPlayer.clearCache`
@@ -288,6 +314,7 @@ final class HapticEngine {
         }
         // They may load files that are about to be deleted
         preloading.removeAll()
+        audioCoreHapticsCantHold.removeAll()
         runInBackground { $0.clearCache() }
     }
 
@@ -311,16 +338,147 @@ final class HapticEngine {
     /// Starts `playback` of `playable` with `options`. Unless `playable` was loaded for the
     /// haptics `options` play, turns its haptics into patterns in the background first, as that
     /// may take a while.
-    private func start(_ playback: Playback, of playable: PlayableHaptics, with options: PlaybackOptions) {
+    ///
+    /// - Parameter key: The key `playable` is preloaded for, whose kept players the playback
+    ///   plays on if they play what it does. Nil if it isn't preloaded
+    private func start(_ playback: Playback, of playable: PlayableHaptics, preloadedFor key: LoadKey?, with options: PlaybackOptions) {
+        let play = { (patterns: PreparedPatterns) in
+            playback.start(
+                playable,
+                options: options,
+                players: { self.startedPlayers(of: patterns, playing: playable, preloadedFor: key, with: options) },
+                giveBack: { self.giveBack($0, of: playable, preloadedFor: key) }
+            )
+        }
         if playable.loaded.hapticsOptions == options.haptics {
-            playback.start(playable, hapticPatterns: playable.hapticPatterns, options: options, on: hapticEngine)
+            play(playable.hapticPatterns)
             return
         }
         let patterns = playable.loaded.content.patterns
         Task {
             let playing = await Task.detached { patterns.map { $0.playing(options.haptics) } }.value
-            playback.start(playable, hapticPatterns: coreHapticsPatterns(of: playing), options: options, on: self.hapticEngine)
+            play(PreparedPatterns(playing))
         }
+    }
+
+    /// - Returns: Players of `patterns`, which play `playable` with `options`, on a started engine:
+    ///   those kept for `key` if they play what the playback does, otherwise new ones. Nil if the
+    ///   haptics can't play
+    private func startedPlayers(
+        of patterns: PreparedPatterns,
+        playing playable: PlayableHaptics,
+        preloadedFor key: LoadKey?,
+        with options: PlaybackOptions
+    ) -> CoreHapticsPlayers? {
+        let audio = playable.loaded.coreHapticsAudio(playing: options)
+        let kept = key.flatMap { keptPlayers.take(for: $0, where: { $0.play(options.haptics, along: audio) }) }
+        if let players = kept ?? makePlayers(of: patterns, playingAlong: audio, as: options.haptics), started(players.engine) {
+            return players
+        }
+        // The media audio engine didn't start, so the haptics play without it, and the audio on
+        // AVAudioPlayers
+        guard !audio.isEmpty, let players = makePlayers(of: patterns, playingAlong: [:], as: options.haptics), started(players.engine) else {
+            return nil
+        }
+        return players
+    }
+
+    /// - Returns: Players of `patterns`, which play the haptics as `hapticsOptions` play them, not
+    ///   started yet: on the media audio engine along with `audio`, releasing kept players while
+    ///   Core Haptics has no room for the audio, or else on the haptics-only engine, without the
+    ///   audio. Nil if there are none
+    private func makePlayers(
+        of patterns: PreparedPatterns,
+        playingAlong audio: [Int: CoreHapticsAudioEvent],
+        as hapticsOptions: HapticsOptions
+    ) -> CoreHapticsPlayers? {
+        let audioEvents = audio.sorted { $0.key < $1.key }.map(\.value)
+        let audioFiles = audioEvents.map(\.file)
+        if !audio.isEmpty, !audioCoreHapticsCantHold.contains(audioFiles), let mediaAudioEngine = madeMediaAudioEngine() {
+            do {
+                let audioPatterns = try patterns.coreHapticsPatterns(playingAlong: audioEvents)
+                let players = try keptPlayers.making { try makeAdvancedPlayers(of: audioPatterns, on: mediaAudioEngine) }
+                return CoreHapticsPlayers(players: players, engine: mediaAudioEngine, hapticsOptions: hapticsOptions, audio: audio)
+            } catch {
+                // Making released all kept players that hold audio, so unless playbacks hold some,
+                // it doesn't fit even alone
+                if !playbacks.contains(where: \.holdsCoreHapticsAudio) {
+                    audioCoreHapticsCantHold.insert(audioFiles)
+                }
+                logger.info("Core Haptics can't play the media audio, so another player plays it: \(String(describing: error), privacy: .public)")
+            }
+        }
+        guard let hapticEngine, !patterns.coreHapticsPatterns.isEmpty else {
+            return nil
+        }
+        do {
+            let players = try makeAdvancedPlayers(of: patterns.coreHapticsPatterns, on: hapticEngine)
+            return CoreHapticsPlayers(players: players, engine: hapticEngine, hapticsOptions: hapticsOptions, audio: [:])
+        } catch {
+            logger.error("Failed to play the haptics: \(String(describing: error), privacy: .public)")
+            return nil
+        }
+    }
+
+    /// Keeps players made for `key`'s preloaded `playable`, unless Core Haptics can't hold their
+    /// audio, and starts the engine they play on.
+    private func keepPlayers(of playable: PlayableHaptics, for key: LoadKey) {
+        let options = Self.keptPlayersOptions(of: playable)
+        let audio = playable.loaded.coreHapticsAudio(playing: options)
+        guard let players = makePlayers(of: playable.hapticPatterns, playingAlong: audio, as: options.haptics) else {
+            return
+        }
+        if players.audio == audio {
+            keptPlayers.keep(players, for: key)
+        }
+        // Without waiting: starting takes up to some 150 ms, which the first playback then needn't
+        // wait for. Auto-shutdown stops it once it idles
+        players.engine.start { @Sendable error in
+            if let error {
+                logger.error("Failed to start the haptic engine: \(String(describing: error), privacy: .public)")
+            }
+        }
+    }
+
+    /// Keeps `players` of a completed playback of `playable` if `playable` is still preloaded for
+    /// `key` and they play it like kept players do. Otherwise, or if players are kept for `key`
+    /// already, releases them.
+    private func giveBack(_ players: CoreHapticsPlayers, of playable: PlayableHaptics, preloadedFor key: LoadKey?) {
+        guard let key, preloaded[key] === playable else {
+            return
+        }
+        let options = Self.keptPlayersOptions(of: playable)
+        if players.play(options.haptics, along: playable.loaded.coreHapticsAudio(playing: options)) {
+            keptPlayers.keep(players, for: key)
+        }
+    }
+
+    /// - Returns: How the kept players of the preloaded `playable` play it: as loaded, at the
+    ///   full volume of its audio, as `play` does by default
+    private static func keptPlayersOptions(of playable: PlayableHaptics) -> PlaybackOptions {
+        PlaybackOptions(haptics: playable.loaded.hapticsOptions, audioVolume: 1)
+    }
+
+    /// Releases all kept players once `engine` resets, as Core Haptics then needs new ones.
+    private func releaseKeptPlayers(onResetOf engine: CHHapticEngine?) {
+        // Sendable, so that it doesn't inherit the main actor: Core Haptics calls it on another queue
+        engine?.resetHandler = { @Sendable [weak self] in
+            Task { @MainActor in
+                self?.keptPlayers.release { _ in true }
+            }
+        }
+    }
+
+    /// - Returns: `mediaAudioEngine`, which it makes unless it's made, or nil on devices without
+    ///   haptics or if it can't be made
+    private func madeMediaAudioEngine() -> CHHapticEngine? {
+        if mediaAudioEngine == nil && hapticEngine != nil {
+            mediaAudioEngine = makeMediaAudioEngine()
+            mediaAudioEngine?.isMutedForHaptics = isHapticsMuted
+            mediaAudioEngine?.isMutedForAudio = isAudioMuted
+            releaseKeptPlayers(onResetOf: mediaAudioEngine)
+        }
+        return mediaAudioEngine
     }
 
     /// Loads the haptic file of `key` in the background, like `runInBackground(_:then:)`, and
@@ -368,6 +526,25 @@ private final class Preload {
     }
 }
 
+/// - Returns: An engine for media audio along with haptics, on the app's audio session, like
+///   `AVAudioPlayer`, so that the session's category applies to all media audio, such as
+///   `.playback` to play on silent. Nil if it can't be made
+private func makeMediaAudioEngine() -> CHHapticEngine? {
+    do {
+        #if os(macOS)
+        let mediaAudioEngine = try CHHapticEngine()
+        #else
+        let mediaAudioEngine = try CHHapticEngine(audioSession: .sharedInstance())
+        #endif
+        // Each playback starts it again
+        mediaAudioEngine.isAutoShutdownEnabled = true
+        return mediaAudioEngine
+    } catch {
+        logger.error("Failed to create the engine for media audio: \(String(describing: error), privacy: .public)")
+        return nil
+    }
+}
+
 /// - Returns: An engine for haptics only, or nil if the device has no haptics
 private func makeHapticEngine() -> CHHapticEngine? {
     guard CHHapticEngine.capabilitiesForHardware().supportsHaptics else {
@@ -375,7 +552,7 @@ private func makeHapticEngine() -> CHHapticEngine? {
     }
     do {
         let hapticEngine = try CHHapticEngine()
-        // Media audio plays separately, which lets the engine start faster
+        // Without the app's audio session, which the media audio engine uses
         hapticEngine.playsHapticsOnly = true
         // Each playback starts it again
         hapticEngine.isAutoShutdownEnabled = true

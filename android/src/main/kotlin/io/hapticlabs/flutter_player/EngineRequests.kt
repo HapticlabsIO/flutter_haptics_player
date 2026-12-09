@@ -41,7 +41,8 @@ data class LoadRequest(val format: HapticFormat, val path: String, val hapticSup
 /**
  * The arguments of `play`: a [LoadRequest] with the id the Dart side gave the playback for
  * `abortPlayback`, the options as the engine's players take them: the seek in milliseconds, which
- * the Dart side sends in seconds, and whether the video views play along.
+ * the Dart side sends in seconds, and the video view that plays along, by the id of its platform
+ * view, -1 for none, and whether the file and its video loop.
  */
 data class PlaybackRequest(
     val playbackId: Int,
@@ -52,7 +53,8 @@ data class PlaybackRequest(
     val durationScale: Double,
     val accuratePulses: Boolean,
     val audioVolume: Double,
-    val playsVideo: Boolean
+    val videoViewId: Int,
+    val loop: Boolean
 ) {
     companion object {
         /** @throws IllegalArgumentException if [arguments] isn't a map of the arguments */
@@ -61,13 +63,39 @@ data class PlaybackRequest(
             return PlaybackRequest(
                 playbackId = numberOf(map, "playbackId").toInt(),
                 load = LoadRequest.of(arguments),
-                seekMillis = (numberOf(map, "seek").toDouble() * 1000).roundToLong(),
+                seekMillis = seekMillisOf(map),
                 amplitudeScale = numberOf(map, "amplitudeScale").toDouble(),
                 frequencyOffset = numberOf(map, "frequencyOffset").toDouble(),
                 durationScale = numberOf(map, "durationScale").toDouble(),
                 accuratePulses = map["accuratePulses"] == true,
                 audioVolume = numberOf(map, "audioVolume").toDouble(),
-                playsVideo = map["playsVideo"] == true
+                videoViewId = (map["videoViewId"] as? Number)?.toInt() ?: -1,
+                loop = map["loop"] == true
+            )
+        }
+    }
+}
+
+/**
+ * The arguments of `playVideo`: the id the Dart side gave the playback for `abortPlayback`, the
+ * video view that plays by itself, by the id of its platform view, where it starts in
+ * milliseconds, which the Dart side sends in seconds, and whether it loops.
+ */
+data class VideoRequest(
+    val playbackId: Int,
+    val videoViewId: Int,
+    val seekMillis: Long,
+    val loop: Boolean
+) {
+    companion object {
+        /** @throws IllegalArgumentException if [arguments] isn't a map of the arguments */
+        fun of(arguments: Any?): VideoRequest {
+            val map = mapOf(arguments)
+            return VideoRequest(
+                playbackId = numberOf(map, "playbackId").toInt(),
+                videoViewId = numberOf(map, "videoViewId").toInt(),
+                seekMillis = seekMillisOf(map),
+                loop = map["loop"] == true
             )
         }
     }
@@ -110,6 +138,9 @@ private fun stringOf(map: Map<*, *>, key: String): String =
 
 private fun numberOf(map: Map<*, *>, key: String): Number =
     map[key] as? Number ?: throw IllegalArgumentException("Expected a number for $key, got ${map[key]}")
+
+/** @return The `seek` of [map], which the Dart side sends in seconds, in milliseconds */
+private fun seekMillisOf(map: Map<*, *>): Long = (numberOf(map, "seek").toDouble() * 1000).roundToLong()
 
 /** @return The haptic support level of [map], or null for the device's: -1, or none */
 private fun levelOf(map: Map<*, *>): Int? {

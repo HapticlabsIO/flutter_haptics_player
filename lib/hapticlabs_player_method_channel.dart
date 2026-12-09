@@ -48,20 +48,74 @@ class MethodChannelHapticlabsPlayer extends HapticlabsPlayerPlatform {
     String path,
     PlaybackOptions options,
   ) {
+    final playback = playWithVideo(
+      format,
+      path,
+      options,
+      videoViewId: -1,
+      loop: false,
+    );
+    return HapticPlayback(playback.then((_) {}), playback.abort);
+  }
+
+  @override
+  PositionedPlayback playWithVideo(
+    HapticFormat format,
+    String path,
+    PlaybackOptions options, {
+    required int videoViewId,
+    required bool loop,
+  }) {
     _requireFormatOfPlatform(format);
+    return _playIdentified(
+      'play',
+      options.seek,
+      (playbackId) => {
+        'playbackId': playbackId,
+        ..._loadArguments(format, path, options),
+        'seek': options.seek,
+        'amplitudeScale': options.amplitudeScale,
+        'frequencyOffset': options.frequencyOffset,
+        'durationScale': options.durationScale,
+        'accuratePulses': options.accuratePulses,
+        'audioVolume': options.audioVolume,
+        'videoViewId': videoViewId,
+        'loop': loop,
+      },
+    );
+  }
+
+  @override
+  PositionedPlayback playVideo({
+    required int videoViewId,
+    required double seek,
+    required bool loop,
+  }) {
+    return _playIdentified(
+      'playVideo',
+      seek,
+      (playbackId) => {
+        'playbackId': playbackId,
+        'videoViewId': videoViewId,
+        'seek': seek,
+        'loop': loop,
+      },
+    );
+  }
+
+  /// Starts a playback with [method], whose arguments [arguments] makes with
+  /// the id it gives the playback for `abortPlayback`. The native side
+  /// resolves with where the playback stopped, or [seek] if it didn't say.
+  PositionedPlayback _playIdentified(
+    String method,
+    double seek,
+    Map<String, Object> Function(int playbackId) arguments,
+  ) {
     final playbackId = _nextPlaybackId++;
-    final done = methodChannel.invokeMethod<void>('play', {
-      'playbackId': playbackId,
-      ..._loadArguments(format, path, options),
-      'seek': options.seek,
-      'amplitudeScale': options.amplitudeScale,
-      'frequencyOffset': options.frequencyOffset,
-      'durationScale': options.durationScale,
-      'accuratePulses': options.accuratePulses,
-      'audioVolume': options.audioVolume,
-      'playsVideo': options.playsVideo,
-    });
-    return HapticPlayback(done, () {
+    final stoppedAt = methodChannel
+        .invokeMethod<double>(method, arguments(playbackId))
+        .then((position) => position ?? seek);
+    return PositionedPlayback(stoppedAt, () {
       unawaited(methodChannel.invokeMethod<void>('abortPlayback', playbackId));
     });
   }

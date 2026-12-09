@@ -85,7 +85,8 @@ public final class HapticlabsPlayer: HapticPlayer {
         onFailure: @escaping (String) -> Void = { _ in }
     ) {
         let path = (ahapPath as NSString).pathExtension.isEmpty ? ahapPath + ".ahap" : ahapPath
-        play(path: path) { onCompletion() }
+        // Assigned, as Xcode 16's Swift rejects an unused function despite @discardableResult
+        _ = play(path: path) { onCompletion() }
     }
 
     /// Mutes or unmutes the haptics of all the app's players.

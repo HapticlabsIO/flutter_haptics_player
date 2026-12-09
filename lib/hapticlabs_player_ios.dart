@@ -5,7 +5,9 @@ import 'hapticlabs_player.dart';
 /// platforms with [HapticlabsPlayer.playAHAP].
 extension IOSHapticlabsPlayer on HapticlabsPlayer {
   /// Sets whether the haptics of AHAP files are muted. Playbacks go on
-  /// meanwhile, and the audio of their media plays on.
+  /// meanwhile, and the audio of their media plays on. While Core Haptics
+  /// plays media audio, the haptics fade out, and back in, over about a
+  /// second.
   ///
   /// This applies exclusively to haptics defined by AHAP files; predefined
   /// haptic effects played via `playPredefinedHaptics` are not affected.

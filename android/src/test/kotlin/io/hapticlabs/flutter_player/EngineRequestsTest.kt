@@ -24,7 +24,8 @@ internal class EngineRequestsTest {
         "durationScale" to 2.0,
         "accuratePulses" to true,
         "audioVolume" to 0.75,
-        "playsVideo" to true
+        "videoViewId" to 4,
+        "loop" to true
     )
 
     @Test
@@ -41,7 +42,8 @@ internal class EngineRequestsTest {
                 durationScale = 2.0,
                 accuratePulses = true,
                 audioVolume = 0.75,
-                playsVideo = true
+                videoViewId = 4,
+                loop = true
             ),
             request
         )
@@ -56,8 +58,18 @@ internal class EngineRequestsTest {
     }
 
     @Test
-    fun playbackRequest_playsNoVideoUnlessAsked() {
-        assertEquals(false, PlaybackRequest.of(playArguments - "playsVideo").playsVideo)
+    fun playbackRequest_playsOnceWithoutVideoUnlessAsked() {
+        val request = PlaybackRequest.of(playArguments - "videoViewId" - "loop")
+
+        assertEquals(-1, request.videoViewId)
+        assertEquals(false, request.loop)
+    }
+
+    @Test
+    fun videoRequest_readsTheSeekInMilliseconds() {
+        val request = VideoRequest.of(mapOf("playbackId" to 3, "videoViewId" to 4L, "seek" to 1.25, "loop" to true))
+
+        assertEquals(VideoRequest(playbackId = 3, videoViewId = 4, seekMillis = 1250, loop = true), request)
     }
 
     @Test

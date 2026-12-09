@@ -57,6 +57,15 @@ class _MyAppState extends State<MyApp> {
   // Local states for iOS mute status and Android haptic support level
   bool hapticsMuted = false;
   bool audioMuted = false;
+
+  /// Whether the video and its haptics stay where they are
+  bool videoPaused = true;
+
+  /// Whether the AHAP file plays along with the video, or the video by itself
+  bool videoHaptics = true;
+
+  /// Whether the video and its haptics play on repeat
+  bool videoLoops = false;
   int androidHapticSupportLevel = 0;
 
   /// What the last action reports
@@ -155,11 +164,11 @@ class _MyAppState extends State<MyApp> {
       _button('Play haptics (cross-platform)', () {
         run(() async {
           // Plays the file of the platform: the AHAP file on iOS, and on
-          // Android the file by its extension, here a vibration XML file,
-          // which playAndroidXML plays
+          // Android the file by its extension, here the same AHAP file with
+          // its audio, which playAHAP plays
           await _hapticlabsPlayer.playHaptics(
             iosPath: buttonAhap,
-            androidPath: envelopeXml,
+            androidPath: buttonAhap,
           );
           return 'Haptics played';
         });
@@ -224,23 +233,20 @@ class _MyAppState extends State<MyApp> {
           // Preloads and reads the file of the platform, like playHaptics
           await _hapticlabsPlayer.preloadHaptics(
             iosPath: buttonAhap,
-            androidPath: envelopeXml,
+            androidPath: buttonAhap,
           );
           final metadata = await _hapticlabsPlayer.getHapticsMetadata(
             iosPath: buttonAhap,
-            androidPath: envelopeXml,
+            androidPath: buttonAhap,
           );
-          final path = defaultTargetPlatform == TargetPlatform.iOS
-              ? buttonAhap
-              : envelopeXml;
-          return 'Preloaded: ${describe(path, metadata)}';
+          return 'Preloaded: ${describe(buttonAhap, metadata)}';
         });
       }),
       _button('Unload haptics (cross-platform)', () {
         run(() async {
           await _hapticlabsPlayer.unloadHaptics(
             iosPath: buttonAhap,
-            androidPath: envelopeXml,
+            androidPath: buttonAhap,
           );
           return 'Haptics unloaded';
         });
@@ -466,26 +472,36 @@ class _MyAppState extends State<MyApp> {
 
   Widget _buildVideoControls() {
     return _section('Video', [
-      // Shows the video, still at its start until a playback with playsVideo
-      // plays it along. Android apps include the view with
-      // hapticlabs_player.video=true in android/gradle.properties
+      // Shows the video and plays the AHAP file along with it, with the
+      // video's audio, which the file links. The haptics set the time and the
+      // video follows them. Without haptics, the video plays by itself, muted.
+      // With loop, they play on repeat, as long as the longer of the two
+      // lasts. Android apps include the view with hapticlabs_player.video=true
+      // in android/gradle.properties
       AspectRatio(
         aspectRatio: 16 / 9,
         child: HapticVideoView(
           source: sintelVideo,
+          haptics: videoHaptics
+              ? const HapticPaths(androidPath: sintelAhap, iosPath: sintelAhap)
+              : null,
+          paused: videoPaused,
+          loop: videoLoops,
+          onEnd: () {
+            setState(() => videoPaused = true);
+            setStatus('Video played');
+          },
           onError: (message) => setStatus('The video failed: $message'),
         ),
       ),
-      _button('Play AHAP with video', () {
-        run(() async {
-          // The video plays along with the haptics and the video's audio,
-          // which the AHAP file links
-          await _hapticlabsPlayer.playAHAP(
-            sintelAhap,
-            options: const PlaybackOptions(playsVideo: true),
-          );
-          return 'AHAP played with video';
-        });
+      _button(videoPaused ? 'Play video' : 'Pause video', () {
+        setState(() => videoPaused = !videoPaused);
+      }),
+      _button(videoHaptics ? 'Play without haptics' : 'Play with haptics', () {
+        setState(() => videoHaptics = !videoHaptics);
+      }),
+      _button(videoLoops ? 'Play once' : 'Play on repeat', () {
+        setState(() => videoLoops = !videoLoops);
       }),
     ]);
   }

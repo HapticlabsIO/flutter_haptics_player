@@ -5,31 +5,6 @@ import AVFoundation
 import CryptoKit
 import UniformTypeIdentifiers
 
-/// The audio of a media clip, extracted to play along with the haptics.
-struct LoadedAudio: Equatable, Sendable {
-    let clip: MediaClip
-    /// The audio as a WAV file
-    let file: URL
-    /// What the clip's link sets the volume to, from 0 to `fullVolume`
-    let linkVolume: Float
-    /// How long the audio in `file` lasts, in seconds
-    let fileDuration: TimeInterval
-
-    /// - Returns: When the clip starts in a playback playing with `options`, in seconds of the
-    ///   playback
-    func start(playing options: HapticsOptions) -> TimeInterval {
-        clip.start * options.durationScale
-    }
-
-    /// - Returns: When the clip ends in a playback playing with `options`, in seconds of the
-    ///   playback: where its audio, stretched as far as `audioDurationScales` go, ends, or where
-    ///   the clip cuts it off
-    func end(playing options: HapticsOptions) -> TimeInterval {
-        let cutoff = (clip.duration ?? .infinity) * options.durationScale
-        return start(playing: options) + min(fileDuration * options.audioDurationScale, cutoff)
-    }
-}
-
 /// A haptic file loaded to play.
 struct LoadedHaptics: Sendable {
     let content: HapticContent
@@ -52,6 +27,22 @@ struct LoadedHaptics: Sendable {
     func duration(playing options: HapticsOptions) -> TimeInterval {
         let audioEnd = audio.map { $0.end(playing: options) }.max() ?? 0
         return max(0, max(hapticsDuration * options.durationScale, audioEnd) - options.seek)
+    }
+
+    /// - Returns: The indices in `audio` of what a playback playing the haptics with `options`
+    ///   plays: the audio that ends after where it starts
+    func playedAudio(playing options: HapticsOptions) -> [Int] {
+        audio.indices.filter { audio[$0].end(playing: options) > options.seek }
+    }
+
+    /// - Returns: The events by which Core Haptics plays what it can of the audio a playback with
+    ///   `options` plays, by their indices in `audio`
+    func coreHapticsAudio(playing options: PlaybackOptions) -> [Int: CoreHapticsAudioEvent] {
+        var events: [Int: CoreHapticsAudioEvent] = [:]
+        for index in playedAudio(playing: options.haptics) {
+            events[index] = audio[index].coreHapticsEvent(playing: options)
+        }
+        return events
     }
 }
 

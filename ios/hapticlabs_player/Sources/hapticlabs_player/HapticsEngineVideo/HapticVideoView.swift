@@ -11,7 +11,8 @@ import UIKit
 
 /// Shows a video, muted and letterboxed to fit (see `resizeMode`), still at its start until
 /// `playAlong(_:)` plays it along with a playback of a haptic file, from where that playback is. A
-/// `PlayAlongGroup` plays it along with the playbacks that show video.
+/// `PlayAlongGroup` plays it along with the playbacks that show video, and
+/// `HapticPlayer.playLooping` with a file on repeat.
 ///
 /// With `loop` it plays on repeat by itself instead, such as for a background, and ignores
 /// playbacks.
@@ -75,6 +76,15 @@ public final class HapticVideoView: UIView, PlaysAlong {
         }
     }
 
+    /// How long the video at `source` lasts, in seconds, once it's loaded. Nil before, and for
+    /// live streams
+    public var duration: TimeInterval? {
+        guard loadState == .loaded, let seconds = player.currentItem?.duration.seconds, seconds.isFinite else {
+            return nil
+        }
+        return seconds
+    }
+
     /// Called once the video at `source` is loaded and shows its first frame
     public var onLoad: (@MainActor () -> Void)?
 
@@ -129,6 +139,15 @@ public final class HapticVideoView: UIView, PlaysAlong {
         playingAlong = nil
         if !loop {
             restAtStart()
+        }
+    }
+
+    /// Stops playing along and stays where it is, until `playAlong(_:)` plays it along again, such
+    /// as with a playback that resumes from there. A looping video loops on: `paused` holds that.
+    public func pause() {
+        playingAlong = nil
+        if !loop {
+            player.pause()
         }
     }
 

@@ -7,17 +7,18 @@ import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.StandardMessageCodec
 import io.flutter.plugin.platform.PlatformView
 import io.flutter.plugin.platform.PlatformViewFactory
+import io.hapticlabs.engine.HapticPlayer
 import io.hapticlabs.engine.PlaybackStart
 import io.hapticlabs.engine.video.HapticVideoView
-import io.hapticlabs.engine.video.PlayAlongGroup
+import io.hapticlabs.engine.video.playLooping
 
 /**
  * The plugin's video views, in apps that include them with `hapticlabs_player.video=true`. Call it
  * from the main thread.
  */
 internal object Video {
-    /** The video views Dart shows, which play along with the playbacks started with `playsVideo` */
-    private val videoViews = PlayAlongGroup()
+    /** The video views Dart shows, by the ids of their platform views */
+    private val videoViews = HashMap<Int, HapticVideoView>()
 
     fun register(binding: FlutterPlugin.FlutterPluginBinding) {
         binding.platformViewRegistry.registerViewFactory(
@@ -26,18 +27,58 @@ internal object Video {
         )
     }
 
+    /** Plays the video view [videoViewId], if it's shown, along with the playback that started at [start] */
+    fun playAlong(videoViewId: Int, start: PlaybackStart) {
+        videoViews[videoViewId]?.playAlong(start)
+    }
+
     /**
-     * Plays the video views along with the playback that started at [start].
+     * Plays the file of [request] with [player] on repeat, with the video view of the request
+     * playing along, if it's shown: each round lasts until both the playback and the video ended.
      *
-     * @return What rewinds them once that playback ended
+     * @return What aborts the loop, which leaves the view where it is, or null if the view isn't
+     * shown
      */
-    fun playAlong(start: PlaybackStart): () -> Unit = videoViews.playAlong(start)
+    fun playLooping(
+        player: HapticPlayer,
+        request: PlaybackRequest,
+        startCallback: (PlaybackStart) -> Unit,
+        completionCallback: () -> Unit
+    ): (() -> Unit)? {
+        val videoView = videoViews[request.videoViewId] ?: return null
+        return player.playLooping(
+            request.load.path,
+            videoView,
+            request.load.hapticSupportLevel,
+            request.seekMillis,
+            request.amplitudeScale,
+            request.frequencyOffset,
+            request.durationScale,
+            request.accuratePulses,
+            request.audioVolume,
+            startCallback,
+            completionCallback
+        )
+    }
+
+    /** @return How long the video of the video view [videoViewId] lasts, in milliseconds, if known */
+    fun durationMillis(videoViewId: Int): Long? = videoViews[videoViewId]?.durationMillis
+
+    /** Stops the video view [videoViewId], if it's shown, where it is */
+    fun pause(videoViewId: Int) {
+        videoViews[videoViewId]?.pause()
+    }
+
+    /** Stops the video view [videoViewId], if it's shown, at its start */
+    fun rewind(videoViewId: Int) {
+        videoViews[videoViewId]?.rewind()
+    }
 }
 
 /** Makes the video views Dart shows, which it creates with their source. */
 private class VideoViewFactory(
     private val messenger: BinaryMessenger,
-    private val videoViews: PlayAlongGroup
+    private val videoViews: MutableMap<Int, HapticVideoView>
 ) : PlatformViewFactory(StandardMessageCodec.INSTANCE) {
     override fun create(context: Context, viewId: Int, args: Any?): PlatformView {
         val source = args as? String
@@ -45,6 +86,7 @@ private class VideoViewFactory(
         return VideoPlatformView(
             HapticVideoView(context),
             MethodChannel(messenger, videoViewChannelName(viewId)),
+            viewId,
             videoViews,
             source
         )
@@ -52,13 +94,14 @@ private class VideoViewFactory(
 }
 
 /**
- * Shows [view] in Dart, in [videoViews] until it's disposed. Over [channel], Dart sets its
- * source, and learns when the video loaded or failed to load.
+ * Shows [view] in Dart, in [videoViews] by its [viewId] until it's disposed. Over [channel], Dart
+ * sets its source, and learns when the video loaded or failed to load.
  */
 private class VideoPlatformView(
     private val view: HapticVideoView,
     private val channel: MethodChannel,
-    private val videoViews: PlayAlongGroup,
+    private val viewId: Int,
+    private val videoViews: MutableMap<Int, HapticVideoView>,
     source: String
 ) : PlatformView {
     init {
@@ -80,13 +123,13 @@ private class VideoPlatformView(
                 result.success(null)
             }
         }
-        videoViews.add(view)
+        videoViews[viewId] = view
     }
 
     override fun getView() = view
 
     override fun dispose() {
-        videoViews.remove(view)
+        videoViews.remove(viewId)
         channel.setMethodCallHandler(null)
     }
 }
