@@ -1,0 +1,82 @@
+name: Release on version change
+
+# Tags and creates a GitHub release whenever a new pubspec.yaml version lands on main, then starts
+# publish.yml on that tag, which publishes the version to pub.dev. Mirrors HapticlabsIO/workflows'
+# release-on-version-change.yml, which this public repo can't call because that repo is private.
+
+on:
+  push:
+    branches: [main]
+    paths: [pubspec.yaml]
+  # To release a version that is already in pubspec.yaml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Tag and release
+    # A manual run can target any branch, but only main may be released
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write # To start publish.yml
+
+    # Serialise runs so two pushes in quick succession can't race for the same version
+    concurrency:
+      group: release-${{ github.ref }}
+      cancel-in-progress: false
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Determine whether the version is already released
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -nE 's/^version:\s*(\S+).*$/\1/p' pubspec.yaml)
+
+          if [ -z "$version" ]; then
+            echo "No version found in pubspec.yaml" >&2
+            exit 1
+          fi
+
+          tag="v${version}"
+
+          if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${tag}" >/dev/null 2>&1; then
+            echo "${tag} already exists - nothing to release"
+            released=false
+          else
+            echo "${tag} is new - releasing"
+            released=true
+          fi
+
+          {
+            echo "released=$released"
+            echo "tag=$tag"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Create tag and release
+        if: steps.version.outputs.released == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          gh release create "$TAG" \
+            --target "$GITHUB_SHA" \
+            --title "$TAG" \
+            --generate-notes
+
+      # A tag created with the workflow's own token doesn't trigger publish.yml, so start it here
+      - name: Start publishing to pub.dev
+        if: steps.version.outputs.released == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: gh workflow run publish.yml --ref "$TAG"

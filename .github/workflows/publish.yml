@@ -1,0 +1,20 @@
+name: Publish to pub.dev
+
+# Publishes the version of the tag it runs on, such as v1.2.3. pub.dev accepts it only if the tag matches
+# the version in pubspec.yaml, and if Automated publishing is enabled on the package's Admin tab for this
+# repository, with the tag pattern v{{version}} and both push and workflow_dispatch events.
+
+on:
+  # Tags pushed by hand
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  # Started by release.yml on the tag it creates, or by hand on a tag to retry a failed publish
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  publish:
+    permissions:
+      id-token: write # pub.dev authenticates the run by its OIDC token
+    uses: dart-lang/setup-dart/.github/workflows/publish.yml@v1
