@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'hapticlabs_player_platform_interface.dart';
+import 'src/flutter_assets.dart';
 
 /// An implementation of [HapticlabsPlayerPlatform] that uses method channels.
 class MethodChannelHapticlabsPlayer extends HapticlabsPlayerPlatform {
@@ -37,7 +38,7 @@ class MethodChannelHapticlabsPlayer extends HapticlabsPlayerPlatform {
     _requireFormatOfPlatform(format);
     return {
       'format': format.name,
-      'path': path,
+      ...fileArguments(path),
       'hapticSupportLevel': _nativeHapticSupportLevel(options),
     };
   }
@@ -152,7 +153,7 @@ class MethodChannelHapticlabsPlayer extends HapticlabsPlayerPlatform {
     _requireFormatOfPlatform(format);
     final map = await methodChannel.invokeMapMethod<Object?, Object?>(
       'getMetadata',
-      {'format': format.name, 'path': path},
+      {'format': format.name, ...fileArguments(path)},
     );
     return map == null ? null : HapticMetadata.fromMap(map);
   }

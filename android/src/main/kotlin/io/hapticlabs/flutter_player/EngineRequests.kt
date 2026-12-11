@@ -24,16 +24,46 @@ enum class HapticFormat(val channelName: String) {
 }
 
 /**
- * The arguments of `preload`, `unload` and `getMetadata`: a file of a format, and the haptic
- * support level to load it for, or null for the device's, which the Dart side sends as -1 or not at
- * all.
+ * Finds the files the Dart side names, which may be Flutter assets: it sends each `path` with the
+ * `assetKey` that Flutter stores an asset of that name under.
+ *
+ * @param isAsset Whether the app's assets have a file at a path
+ * @param flutterAssetPath The path in the app's assets of the Flutter asset with a key
+ */
+class FileFinder(
+    private val isAsset: (path: String) -> Boolean,
+    private val flutterAssetPath: (assetKey: String) -> String
+) {
+    /**
+     * @param arguments A map with the `path` the Dart side names a file by: an absolute path in the
+     * filesystem, a URL, a path in the app's assets or the name of a Flutter asset
+     * @return The path the players read the file from: `path`, or that of the Flutter asset where
+     * the app's assets have no file at `path`, so that apps keep playing the files they played
+     * before the plugin read Flutter assets
+     * @throws IllegalArgumentException if [arguments] isn't a map with a `path`
+     */
+    fun pathOf(arguments: Any?): String {
+        val map = mapOf(arguments)
+        val path = stringOf(map, "path")
+        val assetKey = map["assetKey"] as? String
+        if (assetKey == null || path.startsWith("/") || path.contains("://") || isAsset(path)) {
+            return path
+        }
+        return flutterAssetPath(assetKey).takeIf(isAsset) ?: path
+    }
+}
+
+/**
+ * The arguments of `preload`, `unload` and `getMetadata`: a file of a format, where [FileFinder]
+ * found it, and the haptic support level to load it for, or null for the device's, which the Dart
+ * side sends as -1 or not at all.
  */
 data class LoadRequest(val format: HapticFormat, val path: String, val hapticSupportLevel: Int?) {
     companion object {
         /** @throws IllegalArgumentException if [arguments] isn't a map of the arguments */
-        fun of(arguments: Any?): LoadRequest {
+        fun of(arguments: Any?, files: FileFinder): LoadRequest {
             val map = mapOf(arguments)
-            return LoadRequest(HapticFormat.named(map["format"]), stringOf(map, "path"), levelOf(map))
+            return LoadRequest(HapticFormat.named(map["format"]), files.pathOf(map), levelOf(map))
         }
     }
 }
@@ -58,11 +88,11 @@ data class PlaybackRequest(
 ) {
     companion object {
         /** @throws IllegalArgumentException if [arguments] isn't a map of the arguments */
-        fun of(arguments: Any?): PlaybackRequest {
+        fun of(arguments: Any?, files: FileFinder): PlaybackRequest {
             val map = mapOf(arguments)
             return PlaybackRequest(
                 playbackId = numberOf(map, "playbackId").toInt(),
-                load = LoadRequest.of(arguments),
+                load = LoadRequest.of(arguments, files),
                 seekMillis = seekMillisOf(map),
                 amplitudeScale = numberOf(map, "amplitudeScale").toDouble(),
                 frequencyOffset = numberOf(map, "frequencyOffset").toDouble(),
@@ -118,8 +148,8 @@ const val VIDEO_VIEW_TYPE = "hapticlabs_player/video_view"
 fun videoViewChannelName(viewId: Int) = "hapticlabs_player/video_view_$viewId"
 
 /**
- * @param source A video as the Dart side names it: an http(s) URL, a file URI, an absolute path in
- * the filesystem or a path in the app's assets
+ * @param source A video where [FileFinder] found it: an http(s) URL, a file URI, an absolute path
+ * in the filesystem or a path in the app's assets
  * @return [source] as the engine's video view reads it, with paths in the app's assets as `asset:`
  * URIs, which Media3 reads from the assets
  */

@@ -27,3 +27,12 @@ HAC and HLA files are deprecated, along with `preload`, `unload` for them: expor
 `PlaybackOptions` have `copyWith`, and options of the same values are equal.
 iOS compiles the sources of HapticlabsPlayer 0.3.0 and HapticsEngine 0.1.0 into the plugin, so apps that use CocoaPods play the same as apps that use Swift Package Manager. On iOS, preloading keeps a file's Core Haptics players and starts their engine, so that its first playback starts within a few milliseconds.
 `getAndroidConstants` also tells whether the OS has a vendor haptics engine, `areVendorHapticsSupported`, and the version of the format it plays, `vendorHapticsVersion`.
+
+## 0.3.1
+
+The example's Button haptic has a new sound of our own, `Button.wav`, which `Button.ahap` links and `Button.hac` contains. If you copied the example's haptic files into your app, copy them again and delete `4bab56049a1248eeac8397f6c3f850e9short.wav`.
+
+## 0.4.0
+
+AHAP and vibration XML files play from the Flutter assets, with the media they link, and `HapticVideoView` shows videos from there: declare the files under `assets:` in your `pubspec.yaml` and play them by the names they have there, without adding them to the Android and Xcode projects. A relative path is looked up in the app's Android assets or its iOS main bundle first, so files there keep playing as before. OGG files and the deprecated HAC and HLA formats play from the Android assets only.
+The example plays the presets of Hapticlabs Studio from its Flutter assets.

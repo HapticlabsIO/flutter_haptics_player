@@ -32,4 +32,31 @@ void main() {
 
     await player.playAHAP('AHAP/Button.ahap');
   });
+
+  // The presets are only among the Flutter assets, declared in pubspec.yaml
+  testWidgets('reads an AHAP among the Flutter assets with its audio', (
+    WidgetTester tester,
+  ) async {
+    final player = HapticlabsPlayer();
+    const preset = 'haptics/mobile-presets/Button.ahap';
+
+    final metadata = await player.getAHAPMetadata(preset);
+
+    expect(metadata?.duration, isNotNull);
+    expect(metadata!.referencesAudio, isTrue);
+    expect(
+      metadata.mediaPaths.single,
+      endsWith('haptics/mobile-presets/Button.wav'),
+    );
+  });
+
+  testWidgets('plays an AHAP among the Flutter assets to its end', (
+    WidgetTester tester,
+  ) async {
+    final player = HapticlabsPlayer();
+
+    await player.preloadAHAP('haptics/mobile-presets/Bouncing.ahap');
+    await player.playAHAP('haptics/mobile-presets/Bouncing.ahap');
+    await player.unloadAHAP('haptics/mobile-presets/Bouncing.ahap');
+  });
 }

@@ -16,6 +16,16 @@ final class HapticlabsVideoViewFactory: NSObject, FlutterPlatformViewFactory {
     videoViews.object(forKey: NSNumber(value: videoViewId))
   }
 
+  /// - Parameter arguments: A video's source as the Dart side sends it: its `path`, with the
+  ///   `assetKey` of the Flutter asset of that name
+  /// - Returns: Where `FileFinder` found the video, or nil if `arguments` isn't a source
+  static func source(of arguments: Any?) -> String? {
+    guard let map = arguments as? [String: Any], let path = map["path"] as? String else {
+      return nil
+    }
+    return FileFinder.path(of: path, assetKey: map["assetKey"] as? String)
+  }
+
   private let messenger: FlutterBinaryMessenger
 
   init(messenger: FlutterBinaryMessenger) {
@@ -31,7 +41,7 @@ final class HapticlabsVideoViewFactory: NSObject, FlutterPlatformViewFactory {
   {
     MainActor.assumeIsolated {
       let platformView = VideoPlatformView(
-        source: args as? String ?? "",
+        source: Self.source(of: args) ?? "",
         channel: FlutterMethodChannel(
           name: "hapticlabs_player/video_view_\(viewId)", binaryMessenger: messenger)
       )
@@ -66,7 +76,7 @@ private final class VideoPlatformView: NSObject, FlutterPlatformView {
           result(FlutterMethodNotImplemented)
           return
         }
-        guard let source = call.arguments as? String else {
+        guard let source = HapticlabsVideoViewFactory.source(of: call.arguments) else {
           result(
             FlutterError(
               code: "invalid_argument",
@@ -88,8 +98,8 @@ private final class VideoPlatformView: NSObject, FlutterPlatformView {
     videoView
   }
 
-  /// - Parameter source: An http(s) URL, a file URL, an absolute path in the filesystem or a path
-  ///   in the main bundle
+  /// - Parameter source: A video where `FileFinder` found it: an http(s) URL, a file URL, an
+  ///   absolute path in the filesystem or a path in the main bundle
   private static func url(of source: String) -> URL? {
     if source.hasPrefix("/") {
       return URL(fileURLWithPath: source)

@@ -42,7 +42,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		06DE343B2F1A5870007D87A4 /* 4bab56049a1248eeac8397f6c3f850e9short.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = 4bab56049a1248eeac8397f6c3f850e9short.wav; sourceTree = "<group>"; };
+		06DE343B2F1A5870007D87A4 /* Button.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = Button.wav; sourceTree = "<group>"; };
 		06DE343C2F1A5870007D87A4 /* Button.ahap */ = {isa = PBXFileReference; lastKnownFileType = text; path = Button.ahap; sourceTree = "<group>"; };
 		06DE343D2F1A5870007D87A4 /* CatPurring.ahap */ = {isa = PBXFileReference; lastKnownFileType = text; path = CatPurring.ahap; sourceTree = "<group>"; };
 		06DE34422F1A5891007D87A4 /* AHAP */ = {isa = PBXFileReference; lastKnownFileType = folder; name = AHAP; path = Runner/AHAP; sourceTree = "<group>"; };
@@ -86,7 +86,7 @@
 		06DE343E2F1A5870007D87A4 /* AHAP */ = {
 			isa = PBXGroup;
 			children = (
-				06DE343B2F1A5870007D87A4 /* 4bab56049a1248eeac8397f6c3f850e9short.wav */,
+				06DE343B2F1A5870007D87A4 /* Button.wav */,
 				06DE343C2F1A5870007D87A4 /* Button.ahap */,
 				06DE343D2F1A5870007D87A4 /* CatPurring.ahap */,
 			);

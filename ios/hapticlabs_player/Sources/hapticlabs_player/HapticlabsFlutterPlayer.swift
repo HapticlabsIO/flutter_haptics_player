@@ -222,15 +222,16 @@ public class HapticlabsFlutterPlayer: NSObject, FlutterPlugin {
     let message: String
   }
 
-  /// The arguments of `preload`, `unload` and `getMetadata`: an AHAP file. `hapticSupportLevel`
-  /// is Android's and ignored.
+  /// The arguments of `preload`, `unload` and `getMetadata`: an AHAP file, where `FileFinder`
+  /// found it. `hapticSupportLevel` is Android's and ignored.
   private struct LoadRequest {
     let path: String
 
     init(_ arguments: Any?) throws {
       let map = try Arguments.dictionary(arguments)
       try Arguments.requireAhap(map["format"])
-      path = try Arguments.string(map["path"], "path")
+      let namedPath = try Arguments.string(map["path"], "path")
+      path = FileFinder.path(of: namedPath, assetKey: map["assetKey"] as? String)
     }
   }
 

@@ -16,6 +16,7 @@ import io.hapticlabs.engine.PlaybackStart
 import io.hapticlabs.hapticlabsplayer.HapticlabsPlayer as Player
 import io.hapticlabs.xmlplayer.XmlPlayer
 import androidx.core.util.size
+import java.io.IOException
 
 /**
  * Forwards the method channel `hapticlabs_player` to the players: `AhapPlayer` and `XmlPlayer` of
@@ -31,6 +32,7 @@ class HapticlabsPlayer :
     // when the Flutter Engine is detached from the Activity
     private lateinit var channel: MethodChannel
     private lateinit var context: Context
+    private lateinit var files: FileFinder
     private val player: Player by lazy { Player(context) }
     private val ahapPlayer: AhapPlayer by lazy { AhapPlayer.getInstance(context) }
     private val xmlPlayer: XmlPlayer by lazy { XmlPlayer.getInstance(context) }
@@ -44,7 +46,16 @@ class HapticlabsPlayer :
         channel = MethodChannel(hapticlabsPlayerBinding.binaryMessenger, "hapticlabs_player")
         channel.setMethodCallHandler(this)
         context = hapticlabsPlayerBinding.applicationContext
-        Video.register(hapticlabsPlayerBinding)
+        files = FileFinder(::isAsset, hapticlabsPlayerBinding.flutterAssets::getAssetFilePathByName)
+        Video.register(hapticlabsPlayerBinding, files)
+    }
+
+    /** @return Whether the app's assets have a file at [path] */
+    private fun isAsset(path: String): Boolean = try {
+        context.assets.open(path).close()
+        true
+    } catch (missing: IOException) {
+        false
     }
 
     override fun onMethodCall(
@@ -74,7 +85,7 @@ class HapticlabsPlayer :
     ) {
         when (call.method) {
             "play" -> {
-                val request = PlaybackRequest.of(call.arguments)
+                val request = PlaybackRequest.of(call.arguments, files)
                 val player = playerOf(request.load.format)
                 startPlayback(request.playbackId, request.videoViewId, request.seekMillis, result) { startCallback, completionCallback ->
                     val looping = if (request.loop) {
@@ -116,14 +127,14 @@ class HapticlabsPlayer :
             }
 
             "preload" -> {
-                val request = LoadRequest.of(call.arguments)
+                val request = LoadRequest.of(call.arguments, files)
                 playerOf(request.format).preload(request.path, request.hapticSupportLevel) {
                     result.success(null)
                 }
             }
 
             "unload" -> {
-                val request = LoadRequest.of(call.arguments)
+                val request = LoadRequest.of(call.arguments, files)
                 playerOf(request.format).unload(request.path, request.hapticSupportLevel)
                 result.success(null)
             }
@@ -140,7 +151,7 @@ class HapticlabsPlayer :
             }
 
             "getMetadata" -> {
-                val request = LoadRequest.of(call.arguments)
+                val request = LoadRequest.of(call.arguments, files)
                 playerOf(request.format).getMetadata(request.path) { metadata ->
                     result.success(metadata?.let(::channelMapOf))
                 }

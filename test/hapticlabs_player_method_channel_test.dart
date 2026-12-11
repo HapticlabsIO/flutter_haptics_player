@@ -50,6 +50,7 @@ void main() {
       'playbackId': 1,
       'format': 'xml',
       'path': 'Android samples/heartbeat.xml',
+      'assetKey': 'Android%20samples/heartbeat.xml',
       'hapticSupportLevel': 3,
       'seek': 1.5,
       'amplitudeScale': 0.5,
@@ -73,6 +74,7 @@ void main() {
       'playbackId': 1,
       'format': 'ahap',
       'path': 'AHAP/Button.ahap',
+      'assetKey': 'AHAP/Button.ahap',
       'hapticSupportLevel': -1,
       'seek': 0.0,
       'amplitudeScale': 1.0,
@@ -178,11 +180,13 @@ void main() {
     expect(calls[0].arguments, {
       'format': 'ahap',
       'path': 'AHAP/Button.ahap',
+      'assetKey': 'AHAP/Button.ahap',
       'hapticSupportLevel': 2,
     });
     expect(calls[1].arguments, {
       'format': 'xml',
       'path': 'Android samples/envelope.xml',
+      'assetKey': 'Android%20samples/envelope.xml',
       'hapticSupportLevel': -1,
     });
     expect(calls[2].arguments, 'xml');
@@ -206,6 +210,7 @@ void main() {
     expect(calls.single.arguments, {
       'format': 'ahap',
       'path': 'AHAP/Button.ahap',
+      'assetKey': 'AHAP/Button.ahap',
     });
     expect(metadata?.mediaPaths, ['AHAP/chime.wav']);
     expect(metadata?.duration, const Duration(milliseconds: 1250));

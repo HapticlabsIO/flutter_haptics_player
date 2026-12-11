@@ -162,14 +162,14 @@ void main() {
   }
 
   testWidgets('creates its platform view with the source', (tester) async {
-    await show(tester, const HapticVideoView(source: 'AHAP/sintel.mp4'));
+    await show(tester, const HapticVideoView(source: 'videos/My clip.mp4'));
 
     final arguments = created.values.single;
     expect(arguments['viewType'], 'hapticlabs_player/video_view');
     final params = arguments['params'] as Uint8List;
     expect(
       const StandardMessageCodec().decodeMessage(ByteData.sublistView(params)),
-      'AHAP/sintel.mp4',
+      {'path': 'videos/My clip.mp4', 'assetKey': 'videos/My%20clip.mp4'},
     );
   }, variant: ios);
 
@@ -204,7 +204,7 @@ void main() {
     messenger.setMockMethodCallHandler(channel, null);
 
     expect(calls.single.method, 'setSource');
-    expect(calls.single.arguments, 'b.mp4');
+    expect(calls.single.arguments, {'path': 'b.mp4', 'assetKey': 'b.mp4'});
     expect(created, hasLength(1));
   }, variant: ios);
 
