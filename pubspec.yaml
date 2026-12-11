@@ -1,6 +1,6 @@
 name: hapticlabs_player
 description: "Play custom haptics designed in Hapticlabs Studio on Android and iOS: AHAP and vibration XML files, in sync with audio and video."
-version: 0.3.0
+version: 0.3.1
 homepage: https://www.hapticlabs.io
 repository: https://github.com/HapticlabsIO/flutter_haptics_player
 
