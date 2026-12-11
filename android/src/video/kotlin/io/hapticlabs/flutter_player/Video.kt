@@ -20,10 +20,11 @@ internal object Video {
     /** The video views Dart shows, by the ids of their platform views */
     private val videoViews = HashMap<Int, HapticVideoView>()
 
-    fun register(binding: FlutterPlugin.FlutterPluginBinding) {
+    /** Registers the factory of the video views, which finds their sources with [files] */
+    fun register(binding: FlutterPlugin.FlutterPluginBinding, files: FileFinder) {
         binding.platformViewRegistry.registerViewFactory(
             VIDEO_VIEW_TYPE,
-            VideoViewFactory(binding.binaryMessenger, videoViews)
+            VideoViewFactory(binding.binaryMessenger, videoViews, files)
         )
     }
 
@@ -75,22 +76,22 @@ internal object Video {
     }
 }
 
-/** Makes the video views Dart shows, which it creates with their source. */
+/** Makes the video views Dart shows, which it creates with their source, as [files] reads it. */
 private class VideoViewFactory(
     private val messenger: BinaryMessenger,
-    private val videoViews: MutableMap<Int, HapticVideoView>
+    private val videoViews: MutableMap<Int, HapticVideoView>,
+    private val files: FileFinder
 ) : PlatformViewFactory(StandardMessageCodec.INSTANCE) {
-    override fun create(context: Context, viewId: Int, args: Any?): PlatformView {
-        val source = args as? String
-            ?: throw IllegalArgumentException("Expected the video's source, got $args")
-        return VideoPlatformView(
+    /** @throws IllegalArgumentException if [args] isn't the video's source */
+    override fun create(context: Context, viewId: Int, args: Any?): PlatformView =
+        VideoPlatformView(
             HapticVideoView(context),
             MethodChannel(messenger, videoViewChannelName(viewId)),
             viewId,
             videoViews,
-            source
+            files,
+            initialSource = files.pathOf(args)
         )
-    }
 }
 
 /**
@@ -102,10 +103,11 @@ private class VideoPlatformView(
     private val channel: MethodChannel,
     private val viewId: Int,
     private val videoViews: MutableMap<Int, HapticVideoView>,
-    source: String
+    files: FileFinder,
+    initialSource: String
 ) : PlatformView {
     init {
-        view.source = videoSourceOf(source)
+        view.source = videoSourceOf(initialSource)
         view.loadListener = object : HapticVideoView.LoadListener {
             override fun onLoaded() = channel.invokeMethod("onLoad", null)
 
@@ -113,14 +115,15 @@ private class VideoPlatformView(
                 channel.invokeMethod("onError", error.message ?: error.toString())
         }
         channel.setMethodCallHandler { call, result ->
-            val newSource = call.arguments as? String
             if (call.method != "setSource") {
                 result.notImplemented()
-            } else if (newSource == null) {
-                result.error("invalid_argument", "Expected the video's source, got ${call.arguments}", null)
             } else {
-                view.source = videoSourceOf(newSource)
-                result.success(null)
+                try {
+                    view.source = videoSourceOf(files.pathOf(call.arguments))
+                    result.success(null)
+                } catch (e: IllegalArgumentException) {
+                    result.error("invalid_argument", e.message, null)
+                }
             }
         }
         videoViews[viewId] = view

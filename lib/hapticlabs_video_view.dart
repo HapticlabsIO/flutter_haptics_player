@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 
 import 'hapticlabs_player.dart' show androidFormatOf;
 import 'hapticlabs_player_platform_interface.dart';
+import 'src/flutter_assets.dart';
 
 /// The type of the platform views that show videos.
 const _viewType = 'hapticlabs_player/video_view';
@@ -191,7 +192,7 @@ class _HapticVideoViewState extends State<HapticVideoView> {
   void didUpdateWidget(HapticVideoView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.source != oldWidget.source) {
-      _channel?.invokeMethod<void>('setSource', widget.source);
+      _channel?.invokeMethod<void>('setSource', fileArguments(widget.source));
     }
     final haptics = _engineFileOf(widget.haptics);
     if (_items.source != widget.source || _items.haptics != haptics) {
@@ -311,7 +312,7 @@ class _HapticVideoViewState extends State<HapticVideoView> {
     _viewId = id;
     // The source may have changed while the view was being created
     if (widget.source != _initialSource) {
-      channel.invokeMethod<void>('setSource', widget.source);
+      channel.invokeMethod<void>('setSource', fileArguments(widget.source));
     }
     _update();
   }
@@ -334,14 +335,14 @@ class _HapticVideoViewState extends State<HapticVideoView> {
       case TargetPlatform.android:
         return AndroidView(
           viewType: _viewType,
-          creationParams: _initialSource,
+          creationParams: fileArguments(_initialSource),
           creationParamsCodec: const StandardMessageCodec(),
           onPlatformViewCreated: _onPlatformViewCreated,
         );
       case TargetPlatform.iOS:
         return UiKitView(
           viewType: _viewType,
-          creationParams: _initialSource,
+          creationParams: fileArguments(_initialSource),
           creationParamsCodec: const StandardMessageCodec(),
           onPlatformViewCreated: _onPlatformViewCreated,
         );

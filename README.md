@@ -10,6 +10,7 @@ This project is hosted [here](https://github.com/HapticlabsIO/flutter_haptics_pl
 
 - Play AHAP files on Android and iOS, with the audio they reference
 - Play vibration XML files on Android
+- Play the files from your Flutter assets, without adding them to the Android and Xcode projects
 - Seek into files, scale their haptics, abort playbacks, preload files and read what they play
 - Show the video a file links, in sync with its haptics and audio, pause it and play it on repeat
 - Play predefined haptic effects
@@ -20,7 +21,7 @@ Add to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  hapticlabs_player: 0.3.1
+  hapticlabs_player: 0.4.0
 ```
 
 Then run:
@@ -63,7 +64,24 @@ await player.playPredefinedHaptics(
 );
 ```
 
-Paths are absolute (starting with `/`), or relative to the app's assets root on Android and to its main bundle root on iOS. Put the files in `android/app/src/main/assets/` of your app on Android, and add them to the Runner target as a folder reference on iOS.
+### Your Haptic Files
+
+Declare your haptic files as assets in your app's `pubspec.yaml`, together with the audio and video files they link:
+
+```yaml
+flutter:
+  assets:
+    - haptics/
+```
+
+They play by the names they have there, such as `haptics/sample.ahap`, on both platforms.
+
+A relative path is looked up in the native app first: in its assets on Android (`android/app/src/main/assets/`) and in its main bundle on iOS. Files that you added there keep playing as before, and where there is no such file, the Flutter asset of that name plays. A path that starts with `/` is a file in the filesystem.
+
+Two things only play from the native locations:
+
+- OGG files and the deprecated HAC and HLA formats.
+- Audio and video that a haptic file links by a name with characters that Flutter encodes when it stores assets, such as spaces and square brackets: `My clip.wav` is stored as `My%20clip.wav`, where the file that links it doesn't find it. Rename such a file, in the haptic file that links it too.
 
 ### Playback Options and Aborting
 
@@ -161,7 +179,7 @@ A cross-platform haptic feedback player for Android and iOS devices. Files play 
 
 Plays an [AHAP](https://docs.hapticlabs.io/mobile/ahapexport/) file from the specified path, together with the AHAP files its description lists and the audio files it references. Plays right away if the file is preloaded, otherwise loads it in the background first.
 
-- **path**: The file path to the `.ahap` file. Can be absolute (starting with `/`) or relative to the app's assets root on Android, or its main bundle root on iOS.
+- **path**: The file path to the `.ahap` file: absolute (starting with `/`), relative to the app's assets root on Android or its main bundle root on iOS, or the name of a Flutter asset, see [Your Haptic Files](#your-haptic-files).
 - **options**: How the file plays, see [`PlaybackOptions`](#playbackoptions).
 
 Returns a [`HapticPlayback`](#hapticplayback), a `Future` that completes when the playback is complete or aborted. Throws an `ArgumentError` for options outside of their ranges.
@@ -214,8 +232,8 @@ Deletes the files rendered for AHAP and vibration XML files from disk, such as t
 
 Plays the file at `iosPath` on iOS and the file at `androidPath` on Android.
 
-- **androidPath**: The file path to an `.ahap`, `.xml`, `.hac`, `.hla` or `.ogg` file, or a directory of HLA and OGG files, for Android devices. Can be absolute (starting with `/`) or relative to the app's assets root.
-- **iosPath**: The file path to an `.ahap` file for iOS devices. Can be absolute (starting with `/`) or relative to the app's main bundle root.
+- **androidPath**: The file path to an `.ahap`, `.xml`, `.hac`, `.hla` or `.ogg` file, or a directory of HLA and OGG files, for Android devices. Can be absolute (starting with `/`) or relative to the app's assets root, and for an `.ahap` or `.xml` file the name of a Flutter asset.
+- **iosPath**: The file path to an `.ahap` file for iOS devices. Can be absolute (starting with `/`), relative to the app's main bundle root, or the name of a Flutter asset.
 - **options**: How the file plays, see [`PlaybackOptions`](#playbackoptions).
 
 On iOS, the AHAP file plays like `playAHAP`. On Android, `androidPath` plays by its extension: an AHAP file like `playAHAP`, a vibration XML file like `playAndroidXML`, and the deprecated formats like `playHAC`, `playHLA`, `playOGG` or a directory of them, without the options and without aborting.
@@ -285,7 +303,7 @@ A playback of a haptic file: a `Future<void>` that completes when the playback i
 
 What a haptic file plays:
 
-- **mediaPaths** (`List<String>`): The media the file links to, each as an http(s) URL, an absolute path in the filesystem or a path in the app's assets (Android) or main bundle (iOS). Empty if it links none.
+- **mediaPaths** (`List<String>`): The media the file links to, each as an http(s) URL, an absolute path in the filesystem or a path in the app's assets (Android) or main bundle (iOS). The media of a Flutter asset are listed where the platform stores them, such as `flutter_assets/haptics/sample.wav` on Android. Empty if it links none.
 - **duration** (`Duration?`): How long the file plays: until both its haptics and its media end. `null` if its haptics repeat forever.
 - **referencesAudio** (`bool`): Whether any of the media has audio.
 - **referencesVideo** (`bool`): Whether any of the media has video.
@@ -307,7 +325,7 @@ HapticVideoView(
 
 A widget that shows a video, muted and letterboxed to fit, and plays a haptic file along with it, with the audio of the media the file links. The haptic playback sets the time, and the video follows it natively: the playback starts once the video is loaded, from the start, and the video plays from where the playback is, at the rate `durationScale` plays the media's audio. Pausing stops the haptics, the audio and the video where they are, and they go on from there together. At the end, the video goes back to its start. Without haptics, the video plays by itself, still muted, and pausing, resuming and `onEnd` work the same.
 
-- **source** (`String`): The video: an http(s) URL, a file URL, an absolute path in the filesystem or a path in the app's assets (Android) or main bundle (iOS), like the `mediaPaths` of a file's [metadata](#hapticmetadata). Another video joins the haptics where they are, once it's loaded; along with other haptics, or without haptics, it starts from the beginning.
+- **source** (`String`): The video: an http(s) URL, a file URL, an absolute path in the filesystem, a path in the app's assets (Android) or main bundle (iOS), like the `mediaPaths` of a file's [metadata](#hapticmetadata), or the name of a Flutter asset. Another video joins the haptics where they are, once it's loaded; along with other haptics, or without haptics, it starts from the beginning.
 - **haptics** (`HapticPaths?`): The haptic file that plays along: an AHAP file, or on Android a vibration XML file, by its `androidPath` and `iosPath`. Another file, or one added to a video that plays, starts where the video is, and without one the video plays on from where it is. Without one for the platform the app runs on, the video plays by itself.
 - **paused** (`bool`, `false`): Whether the haptics, the audio and the video stop where they are. `false` plays them once the video is loaded.
 - **loop** (`bool`, `false`): Whether the haptics and the video play on repeat. Each round lasts until both the haptic file and the video ended, so the longer of the two sets its length, and then both start again from their beginning. Without haptics, the video repeats. A change while it plays goes on from where it is.
@@ -330,7 +348,7 @@ import 'package:hapticlabs_player/hapticlabs_player_android.dart';
 
 Plays a vibration XML file from the specified path, together with the media it links in an `hl_media` comment. Both of Android's root tags play, `vibration-effect` and `hapticPattern`. Repeating effects play until the playback is aborted.
 
-- **path**: The file path to the `.xml` file. Can be absolute (starting with `/`) or relative to the app's assets root.
+- **path**: The file path to the `.xml` file: absolute (starting with `/`), relative to the app's assets root, or the name of a Flutter asset.
 - **options**: How the file plays, see [`PlaybackOptions`](#playbackoptions).
 
 Returns a [`HapticPlayback`](#hapticplayback). Throws an `ArgumentError` for options outside of their ranges.

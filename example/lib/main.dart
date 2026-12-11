@@ -5,12 +5,15 @@ import 'package:hapticlabs_player/hapticlabs_player.dart';
 import 'package:hapticlabs_player/hapticlabs_player_android.dart';
 import 'package:hapticlabs_player/hapticlabs_player_ios.dart';
 
+import 'presets.dart';
+
 void main() {
   runApp(const MyApp());
 }
 
-/// The AHAP files play on both platforms: on iOS from the app's bundle, on
-/// Android from its assets.
+/// The AHAP files play on both platforms. These are in the native projects:
+/// on iOS in the app's bundle, on Android in its assets. The presets are
+/// Flutter assets instead, see presets.dart.
 const buttonAhap = 'AHAP/Button.ahap';
 const purringAhap = 'AHAP/CatPurring.ahap';
 
@@ -470,6 +473,20 @@ class _MyAppState extends State<MyApp> {
     ]);
   }
 
+  Widget _buildPresets() {
+    return _section('Presets, from the Flutter assets', [
+      PresetButtons(
+        onPressed: (path) {
+          run(() async {
+            // The path is the name the file has as an asset in pubspec.yaml
+            await _hapticlabsPlayer.playAHAP(path);
+            return '$path played';
+          });
+        },
+      ),
+    ]);
+  }
+
   Widget _buildVideoControls() {
     return _section('Video', [
       // Shows the video and plays the AHAP file along with it, with the
@@ -524,6 +541,7 @@ class _MyAppState extends State<MyApp> {
                   child: Text(status, textAlign: TextAlign.center),
                 ),
                 _buildCrossPlatformControls(),
+                _buildPresets(),
                 _buildVideoControls(),
                 if (isIOS) _buildIOSControls(),
                 if (isAndroid) _buildAndroidControls(),

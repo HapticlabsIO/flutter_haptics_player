@@ -14,7 +14,7 @@ import io.hapticlabs.engine.PlaybackStart
 @Suppress("UNUSED_PARAMETER")
 internal object Video {
     /** Registers a factory of video views that tells how to include them */
-    fun register(binding: FlutterPlugin.FlutterPluginBinding) {
+    fun register(binding: FlutterPlugin.FlutterPluginBinding, files: FileFinder) {
         binding.platformViewRegistry.registerViewFactory(VIDEO_VIEW_TYPE, MissingVideoViewFactory)
     }
 
