@@ -20,7 +20,7 @@ Add to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  hapticlabs_player: 0.3.0
+  hapticlabs_player: 0.3.1
 ```
 
 Then run:
